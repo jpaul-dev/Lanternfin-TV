@@ -232,7 +232,7 @@ export function tvPlayer(video: HTMLVideoElement, report: Report, native?: { api
       }
       if (previous === adaptive) void adaptive.whenStopped().then(begin); else void begin()
     },
-    stop() { generation++; probing?.abort(); probing = undefined; current.stop() }, pause() { current.pause() }, resume() { current.resume() }, seek(delta) { current.seek(delta) }, timeline() { return current.timeline() },
+    stop() { generation++; probing?.abort(); probing = undefined; current.stop() }, whenStopped() { return adaptive.whenStopped() }, pause() { current.pause() }, resume() { current.resume() }, seek(delta) { current.seek(delta) }, timeline() { return current.timeline() },
     tracks() { return current.tracks?.() || [] }, selectTrack(kind, id) { return current.selectTrack?.(kind, id) || false },
     subtitlePresentation() { return current.subtitlePresentation?.() }, setSubtitlePresentation(value) { return current.setSubtitlePresentation?.(value) || false },
     qualities() { return current.qualities?.() || [] }, selectQuality(id) { return current.selectQuality?.(id) || false },

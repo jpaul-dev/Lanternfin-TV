@@ -34,7 +34,8 @@
     "home:stop": "node home-server/cli.mjs stop",
     "home:status": "node home-server/cli.mjs status",
     "home:build": "astro build --outDir dist/home",
-    "home:test": "node --test home-server/home.test.mjs"
+    "home:test": "node --test home-server/*.test.mjs",
+    "home:media:install": "node home-server/install-media-tools.mjs"
   },
   "dependencies": {
     "@astrojs/svelte": "^9.0.1",

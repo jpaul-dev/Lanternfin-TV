@@ -76,6 +76,9 @@ test('HTTP gate protects accounts, prevents rebinding/cross-site writes and reje
     const native = await post('/_home/pair', { code: app.store.code, native: true }, { Origin: 'null' })
     const session = await native.json()
     assert.equal((await fetch(base + '/_home/state', { headers: { Authorization: `Bearer ${session.token}`, Origin: 'null' } })).status, 200)
+    const c1 = await fetch(base + '/_home/state', { headers: { Authorization: `Bearer ${session.token}`, Origin: 'file://io.github.jpauldev.lanternfin-webos' } })
+    assert.equal(c1.status, 200)
+    assert.equal(c1.headers.get('access-control-allow-origin'), 'file://io.github.jpauldev.lanternfin-webos')
     await post('/_home/revoke', { id: session.id }, { Cookie: cookie })
     assert.equal((await fetch(base + '/_home/state', { headers: { Authorization: `Bearer ${session.token}` } })).status, 401)
   } finally { await app.close(); await rm(directory, { recursive: true }) }

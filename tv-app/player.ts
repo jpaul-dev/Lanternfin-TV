@@ -15,7 +15,7 @@ export function languageName(language: string | undefined): string {
   if (!code || code === 'und') return ''
   try { return new Intl.DisplayNames([interfaceLocale()], { type: 'language' }).of(code) || code } catch { return code }
 }
-export interface Player { play(url: string | Media, position?: number): void; pause(): void; resume(): void; seek(delta: number): void; stop(): void; timeline(): { position: number; duration: number }; tracks?(): PlayerTrack[]; selectTrack?(kind: PlayerTrack['kind'], id: string): boolean; qualities?(): VideoQuality[]; selectQuality?(id: string): boolean; aspects?(): Aspect[]; setAspect?(aspect: Aspect): boolean; speeds?(): number[]; speed?(): number; setSpeed?(rate: number): boolean; subtitlePresentation?(): SubtitlePresentation | undefined; setSubtitlePresentation?(value: SubtitlePresentation): boolean; diagnostics?(): PlayerStats }
+export interface Player { play(url: string | Media, position?: number): void; pause(): void; resume(): void; seek(delta: number): void; stop(): void; whenStopped?(): Promise<void>; timeline(): { position: number; duration: number }; tracks?(): PlayerTrack[]; selectTrack?(kind: PlayerTrack['kind'], id: string): boolean; qualities?(): VideoQuality[]; selectQuality?(id: string): boolean; aspects?(): Aspect[]; setAspect?(aspect: Aspect): boolean; speeds?(): number[]; speed?(): number; setSpeed?(rate: number): boolean; subtitlePresentation?(): SubtitlePresentation | undefined; setSubtitlePresentation?(value: SubtitlePresentation): boolean; diagnostics?(): PlayerStats }
 type NativeTrack = { type: string; index: number; extra_info?: string }
 export interface AVPlay {
   open(url: string): void; close(): void; stop(): void; play(): void; pause(): void

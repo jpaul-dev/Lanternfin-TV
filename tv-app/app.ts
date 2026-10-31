@@ -1,5 +1,6 @@
 import { openHomeSettings } from "../src/scripts/lib/home-ui"
 import { syncTVHomeSources } from "./home-sync"
+import { homeCompatibilityPlayer } from './home-player'
 import './compatibility'
 import './app.css'
 import { openPhonePairing } from '../src/shared/pairing/tv-dialog'
@@ -691,7 +692,7 @@ function startWatching(channel: Channel, position = 0) {
     if (__TV_TARGET__ === 'tizen') {
       const object = document.createElement('object'); object.type = 'application/avplayer'; surface.append(object)
       player = tvPlayer(video, report, { api: window.webapis!.avplay!, surface: object })
-    } else player = tvPlayer(video, report)
+    } else player = __TV_TARGET__ === 'webos' ? homeCompatibilityPlayer(video, report, callback => tvPlayer(video, callback), () => preferences) : tvPlayer(video, report)
   }
   if (screen !== 'playback' && screen !== 'schedule' && channel.mediaKind === 'live') liveQueue.reset(browseView === 'live' && filtered.some(item => channelId(item) === channelId(channel)) ? filtered : libraryPool(), channel, visibleChannel, resolveChannel)
   cancelZap(); playbackGuideLoading?.abort(); playbackProgrammes = []

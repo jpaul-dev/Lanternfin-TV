@@ -42,6 +42,18 @@ The default data directory is `~/.lanternfin/home` (`C:\Users\<user>\.lanternfin
 
 Browser provider requests and supported media pass through an authenticated local relay, allowing provider APIs without CORS and supporting byte-range seeking, HLS playlists, DASH manifests, and configured User-Agent headers. Redirect destinations are checked before connecting. Authorization headers are kept on their provider origin. The relay does not transcode video or bypass DRM. Browser codec support still applies; browser DRM needs a [secure context and supported key system](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/requestMediaKeySystemAccess). Plain HTTP over the LAN is not a secure context. Android's native player retains its existing playback capabilities.
 
+## LG audio and PGS compatibility
+
+Updated LG builds can use Home for movies and episodes containing DTS/TrueHD audio or PGS bitmap subtitles. This requires both the updated TV package and the updated Home server. Start Home, pair the TV under **Settings → Lanternfin Home**, and keep the computer awake during playback.
+
+Install FFmpeg and ffprobe once. On Windows x64, run `pnpm home:media:install`: it downloads a checksum-pinned Gyan FFmpeg release into the private Home data directory, including its license and source reference. Other systems can install both tools through their package manager. `LANTERNFIN_HOME_FFMPEG` and `LANTERNFIN_HOME_FFPROBE` can specify existing executables. Restart Home after installation. Downloads never happen automatically during playback.
+
+The LG checks eligible movies and episodes with Home, then keeps ordinary supported files on the existing player. Files requiring compatibility receive AAC stereo audio. PGS languages appear under the player's **Audio & subtitles** menu; choose a language there, or set **Preferred subtitles** in Settings. **Off** remains off. PGS captions are rendered into the picture and cannot be resized in the TV menu. NVIDIA H.264 encoding is tried first, with CPU fallback; compatible video at the beginning passes through unchanged when PGS is off. Accurate seeking/resume and PGS rendering re-encode video to at most 1080p SDR. HDR conversion is explicitly rejected rather than silently changing colors.
+
+Seek, resume, pause and track changes retain the episode's original timeline and watch-progress identity. Seeking and changing captions briefly rebuild the buffer. Pausing stops conversion; resuming prepares a new stream at the paused position. Home uses a bounded rolling HLS cache, deletes session files on Stop, and expires abandoned sessions after 90 seconds. Two simultaneous compatibility sessions are allowed. Scoped stream URLs stop working when their paired device is revoked. Input URLs and credentials stay in memory and are not passed to FFmpeg's command line.
+
+This feature currently targets LG. Live TV, DRM streams, Android native playback and Samsung's existing playback path are unchanged. It does not bypass DRM. If Home is unavailable during the initial check, the LG tries its ordinary player; an already-converting stream requires Home to remain available.
+
 ## Development checks
 
 Run `pnpm home:test`, `pnpm test`, `pnpm home:build`, `pnpm tv:check`, and `pnpm tv:build`. The server tests cover pairing, revocation, persistence, stale writes, deletion, request guards and manifest rewriting. The shared-client tests cover Android/browser ID mapping, queued changes and LG/Samsung resume interoperability.

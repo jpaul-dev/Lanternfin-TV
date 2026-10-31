@@ -8,6 +8,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { HomeStore } from './store.mjs'
 import { mediaRequest, relay } from './relay.mjs'
+import { Compatibility } from './compatibility.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const projectRoot = resolve(here, '..')
@@ -60,11 +61,13 @@ export async function startServer(options = {}) {
   let hostname = 'lanternfin.local', discovery = 'Starting', responder, closing = false
   const runtimeFile = resolve(dataDir, 'running.json')
   let server
+  const compatibility = new Compatibility({ dataDir, origin: () => `http://127.0.0.1:${server.address().port}`, blocked: () => ['127.0.0.1', ...localAddresses()].map(ip => `${ip}:${server.address().port}`), authorize: token => store.authorize(token), ...options.mediaTools })
   const runtime = () => ({ id: store.id, instance, pid: process.pid, port: server.address().port, hostname, discovery, addresses, control })
   async function saveRuntime() { if (!closing && options.runtime !== false) await writeFile(runtimeFile, JSON.stringify(runtime()), { mode: 0o600 }) }
   async function close() {
     if (closing) return
     closing = true
+    await compatibility.close()
     if (responder) await responder.shutdown().catch(() => {})
     server.closeAllConnections()
     await new Promise(done => server.close(done))
@@ -86,11 +89,12 @@ export async function startServer(options = {}) {
       if (!['localhost', '127.0.0.1', hostname, ...localAddresses()].includes(host.hostname) || Number(host.port || 80) !== port) return json(res, { error: 'Unknown home address.' }, 403)
       const origin = req.headers.origin
       const sameOrigin = !origin || origin === host.origin
-      const appOrigin = ['null', 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'].includes(origin)
+      const appOrigin = ['null', 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost', 'file://io.github.jpauldev.lanternfin-webos', 'file://io.github.jpauldev.lanternfin'].includes(origin)
       if (!sameOrigin && !appOrigin) return json(res, { error: 'Origin not allowed.' }, 403)
       if (appOrigin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Lanternfin-Home'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS') }
       if (req.method === 'OPTIONS') { res.writeHead(204); return res.end() }
       const url = new URL(req.url, host)
+      if (await compatibility.route(req, res, url.pathname)) return
       if (url.pathname === '/_home/control' && req.method === 'POST') {
         if (!/^127\./.test(req.socket.remoteAddress.replace(/^::ffff:/, '')) || !sameSecret(req.headers['x-home-control'], control)) return json(res, { error: 'Not authorized.' }, 401)
         const data = await body(req)
@@ -122,6 +126,13 @@ export async function startServer(options = {}) {
       if (url.pathname === '/_home/devices' && req.method === 'GET') return json(res, { devices: store.devices(), current: device.id })
       if (url.pathname === '/_home/revoke' && req.method === 'POST') { store.revoke((await body(req)).id); return json(res, { ok: true }) }
       if (url.pathname === '/_home/logout' && req.method === 'POST') { store.revoke(device.id); res.setHeader('Set-Cookie', 'lf_home=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); return json(res, { ok: true }) }
+      const compat = /^\/_home\/compat\/(capabilities|inspect|status|start|pause|stop)(?:\/([a-f0-9]{48}))?$/.exec(url.pathname)
+      if (compat) {
+        const get = ['capabilities', 'status'].includes(compat[1])
+        if (req.method !== (get ? 'GET' : 'POST')) return json(res, { error: 'Method not allowed.' }, 405)
+        try { return json(res, await compatibility.command(compat[1], compat[2], get ? undefined : await body(req), device, token)) }
+        catch (error) { return json(res, { error: error.public ? error.message : 'Home compatibility request could not be completed.' }, 400) }
+      }
       const blocked = ['127.0.0.1', ...localAddresses()].map(ip => `${ip}:${port}`)
       if (url.pathname === '/_home/fetch' && req.method === 'POST') {
         const data = await body(req)
@@ -172,7 +183,7 @@ export async function startServer(options = {}) {
       void service.advertise().then(() => { hostname = service.getHostname().replace(/\.$/, ''); discovery = 'Ready'; return saveRuntime() }).catch(() => { discovery = 'Unavailable; use the IP address'; void saveRuntime() })
     } catch { discovery = 'Unavailable; use the IP address'; await saveRuntime() }
   } else { discovery = 'Disabled'; await saveRuntime() }
-  return { server, store, close, runtime }
+  return { server, store, close, runtime, compatibility }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
