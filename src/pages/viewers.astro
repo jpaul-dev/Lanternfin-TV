@@ -11,25 +11,112 @@ import '../styles/global.css'
   <body class="viewer-page">
     <main>
       <a href="/" class="brand">Lanternfin <span>Home</span></a>
-      <h1>Who’s watching?</h1>
+      <h1 id="viewer-heading">Who’s watching?</h1>
       <div id="viewer-list" aria-label="Viewer profiles"></div>
+      <div class="viewer-actions">
+        <button type="button" id="manage-viewers" aria-pressed="false">Manage profiles</button>
+        <button type="button" id="admin-access" hidden>Admin access</button>
+      </div>
       <form id="new-viewer">
         <label for="viewer-name">New profile</label>
         <div class="fields"><input id="viewer-name" maxlength="40" placeholder="Name" required /><button>Create profile</button></div>
+        <details><summary>Add a PIN</summary><label for="create-pin">Optional PIN · 4 to 8 digits</label><input id="create-pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="new-password"></details>
       </form>
       <p role="status" id="viewer-status"></p>
+      <dialog id="profile-dialog" aria-labelledby="dialog-heading">
+        <form id="profile-action">
+          <h2 id="dialog-heading"></h2>
+          <label data-field="name">Profile name<input name="name" maxlength="40" required dir="auto"></label>
+          <label data-field="current">Current PIN<input name="currentPin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required autocomplete="off"></label>
+          <label data-field="new">New PIN · 4 to 8 digits<input name="newPin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="new-password"></label>
+          <label data-field="remove"><input name="removePin" type="checkbox">Remove PIN</label>
+          <label data-field="admin">Admin code<input name="code" required autocomplete="off" spellcheck="false"><small>Run admin.bat or ./admin.sh on the Home computer for a one-time code.</small></label>
+          <p role="status" id="action-status"></p>
+          <div class="viewer-actions"><button type="button" id="cancel-action">Cancel</button><button type="submit" id="save-action"></button></div>
+        </form>
+      </dialog>
     </main>
   </body>
 </html>
 <script>
   import { homeHosted, homeRequest } from '../scripts/lib/home-client'
-  import { activeViewer, selectViewer } from '../scripts/lib/home-viewer'
+  import { activeViewer, clearViewerProof, selectViewer } from '../scripts/lib/home-viewer'
+  type Viewer = { id:string; name:string; owned:boolean; locked:boolean }
   const list = document.getElementById('viewer-list')!
   const status = document.getElementById('viewer-status')!
   const form = document.querySelector<HTMLFormElement>('#new-viewer')!
+  const manage = document.querySelector<HTMLButtonElement>('#manage-viewers')!
+  const admin = document.querySelector<HTMLButtonElement>('#admin-access')!
+  const dialog = document.querySelector<HTMLDialogElement>('#profile-dialog')!
+  const action = document.querySelector<HTMLFormElement>('#profile-action')!
+  const save = document.querySelector<HTMLButtonElement>('#save-action')!
+  const feedback = document.getElementById('action-status')!
+  const input = (name: string) => action.elements.namedItem(name) as HTMLInputElement
+  let viewers: Viewer[] = [], managing = false, adminToken = ''
+  let mode: 'unlock' | 'edit' | 'admin', target: Viewer | undefined
+  function show(next: typeof mode, viewer?: Viewer) {
+    mode = next; target = viewer
+    action.reset(); feedback.textContent = ''; save.disabled = false
+    document.getElementById('dialog-heading')!.textContent = mode === 'edit' ? 'Edit profile' : mode === 'admin' ? 'Admin access' : 'Unlock ' + viewer!.name
+    save.textContent = mode === 'edit' ? 'Save changes' : mode === 'admin' ? 'Enable admin access' : 'Unlock'
+    const fields = { name: mode === 'edit', current:mode === 'unlock' || mode === 'edit' && !!viewer?.locked && !adminToken,
+      new:mode === 'edit' && viewer?.id !== 'household', remove:mode === 'edit' && !!viewer?.locked, admin: mode === 'admin' }
+    for (const label of action.querySelectorAll<HTMLElement>('[data-field]')) {
+      label.hidden = !fields[label.dataset.field as keyof typeof fields]
+      label.querySelector('input')!.disabled = label.hidden
+    }
+    input('name').value = viewer?.name || ''
+    dialog.showModal()
+    action.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus()
+  }
+  input('removePin').onchange = () => {
+    input('newPin').disabled = input('removePin').checked
+    if (input('removePin').checked) input('newPin').value = ''
+  }
+  document.getElementById('cancel-action')!.onclick = () => dialog.close()
+  manage.onclick = () => {
+    managing = !managing; status.textContent = ''
+    if (!managing) adminToken = ''
+    render()
+  }
+  admin.onclick = () => show('admin')
+  action.onsubmit = async event => {
+    event.preventDefault()
+    if (save.disabled) return
+    save.disabled = true; feedback.textContent = ''
+    try {
+      if (mode === 'unlock' && target) {
+        const result = await homeRequest('viewers/unlock', {id:target.id,pin:input('currentPin').value})
+        selectViewer(target.id, result.proof); return
+      }
+      if (mode === 'admin') {
+        adminToken = (await homeRequest('viewers/admin',{code:input('code').value.trim()})).token
+        status.textContent = 'Admin access enabled for ten minutes.'
+      } else if (target) {
+        const newPin = input('removePin').checked ? '' : input('newPin').value || undefined
+        await homeRequest('viewers/edit', {id:target.id, previousName:target.name, name:input('name').value,
+          currentPin:input('currentPin').value, newPin, adminToken})
+        status.textContent = 'Profile updated.'
+      }
+      dialog.close(); await load(); manage.focus()
+    } catch (error) {
+      feedback.textContent = error instanceof Error ? error.message : 'Could not complete this request.'
+      if (feedback.textContent.includes('Admin access expired')) { adminToken = ''; render() }
+    } finally { save.disabled = false }
+  }
+  dialog.addEventListener('close', () => action.reset())
   async function load() {
     if (!homeHosted()) { location.replace('/'); return }
-    const { viewers } = await homeRequest('viewers')
+    viewers = (await homeRequest('viewers')).viewers
+    render()
+  }
+  function render() {
+    document.getElementById('viewer-heading')!.textContent = managing ? 'Manage profiles' : 'Who’s watching?'
+    manage.textContent = managing ? 'Done' : 'Manage profiles'
+    manage.setAttribute('aria-pressed',String(managing))
+    admin.hidden = !managing || !!adminToken
+    form.hidden = managing
+    list.replaceChildren()
     for (const viewer of viewers) {
       const button = document.createElement('button')
       const avatar = document.createElement('span')
@@ -38,30 +125,65 @@ import '../styles/global.css'
       avatar.style.setProperty('--hue', String(viewer.id === 'household' ? 174 : parseInt(viewer.id.slice(0,4),16) % 360))
       avatar.textContent = Array.from(viewer.name.trim().split(/\s+/).slice(0,2), (s: string) => Array.from(s)[0]).join('').toLocaleUpperCase()
       const name = document.createElement('span')
+      name.className = 'viewer-name'
+      name.dir = 'auto'
       name.textContent = viewer.name
       button.append(avatar, name)
       if (viewer.id === activeViewer) button.setAttribute('aria-current','true')
-      button.onclick = () => selectViewer(viewer.id)
+      if (viewer.locked) {
+        const lock = document.createElement('small')
+        lock.textContent = 'PIN protected'; lock.setAttribute('aria-hidden','true')
+        button.setAttribute('aria-description','PIN protected')
+        button.append(lock)
+      }
+      button.disabled = managing && !(adminToken || viewer.locked || viewer.owned && viewer.id !== 'household')
+      button.onclick = () => {
+        if (managing) show('edit', viewer)
+        else if (viewer.locked) show('unlock', viewer)
+        else selectViewer(viewer.id)
+      }
       list.append(button)
     }
   }
+  if (homeHosted()) clearViewerProof()
   void load().catch(() => { status.textContent = 'Could not load profiles. Refresh to reconnect to Home.' })
   form.onsubmit = async event => {
     event.preventDefault()
     const button = form.querySelector('button')!
     if (button.disabled) return
     button.disabled = true
-    try { const viewer = await homeRequest('viewers', { name: form.querySelector('input')!.value }); selectViewer(viewer.id) }
+    try { const viewer = await homeRequest('viewers', { name: form.querySelector('input')!.value, pin:form.querySelector<HTMLInputElement>('#create-pin')!.value }); selectViewer(viewer.id,viewer.proof) }
     catch (error) { status.textContent = error instanceof Error ? error.message : 'Could not create profile.'; button.disabled = false }
   }
 </script>
 <style is:global>
   .viewer-page{min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0,#263950 0,transparent 65%),#101421;color:#f3f5fe;font-family:system-ui,sans-serif}
-  .viewer-page main{width:min(92vw,800px);padding:48px 16px;text-align:center}
+  .viewer-page main{box-sizing:border-box;width:min(92vw,800px);min-width:0;padding:48px 16px;text-align:center}
   .viewer-page .brand{font-weight:650;letter-spacing:-.035em;font-size:21px}.viewer-page .brand span{color:#96dfd5}
   .viewer-page h1{font-size:clamp(32px,6vw,56px);font-weight:600;letter-spacing:-.05em;margin:28px 0}
   #viewer-list{display:flex;flex-wrap:wrap;gap:18px;justify-content:center}
-  #viewer-list button{display:grid;align-content:start;justify-items:center;gap:10px;width:115px;font-weight:550;overflow-wrap:anywhere}
+  #viewer-list button{
+    display:flex;flex-direction:column;align-items:center;gap:10px;
+    width:max-content;min-width:min(100%,8rem);max-width:min(100%,18rem);
+    font-weight:550;text-align:center;
+  }
+  #viewer-list .viewer-name{max-width:100%;line-height:1.3;overflow-wrap:anywhere;text-wrap:balance}
+  #viewer-list small{font-size:.75rem;color:#b9c9db}
+  #viewer-list button:disabled{opacity:.55}
+  .viewer-actions{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;margin-top:22px}
+  .viewer-actions button{border:1px solid #657687;border-radius:9px;padding:8px 14px;color:#eef4fa;background:#172535}
+  .viewer-page [hidden]{display:none!important}
+  #new-viewer details{margin:14px 0}#new-viewer summary{cursor:pointer}
+  #new-viewer details input,#profile-dialog input:not([type=checkbox]){width:100%;min-width:0;border-radius:8px;padding:9px;border:1px solid #617184;background:#162331;color:white}
+  #profile-dialog{margin:auto;width:min(92vw,380px);max-height:90dvh;overflow:auto;border:1px solid #506474;border-radius:14px;padding:24px;background:#162331;color:#f3f5fe;text-align:left}
+  #profile-dialog::backdrop{background:#060b14bb}
+  #profile-dialog h2{font-size:1.4rem;font-weight:600;overflow-wrap:anywhere}
+  #profile-dialog label{display:grid;gap:6px;margin:12px 0}
+  #profile-dialog [data-field=remove]{display:flex;align-items:center;gap:8px}
+  #profile-dialog small{color:#c5d3dd;font-size:.85rem}
+  #profile-dialog .viewer-actions{justify-content:flex-end}
+  #action-status{color:#ffd1b2}
+  #save-action{background:#a1e3d9;color:#102521}
   #viewer-list .avatar{display:grid;place-items:center;width:84px;height:84px;border-radius:24px;font-size:30px;color:white;background:linear-gradient(145deg,hsl(var(--hue) 42% 42%),hsl(var(--hue) 40% 23%))}
   #viewer-list button:is(:hover,:focus-visible) .avatar{outline:3px solid white;outline-offset:4px}
   #new-viewer{margin:40px auto 0;max-width:350px;text-align:left}#new-viewer label{font-size:14px;color:#c7d0df}#new-viewer .fields{display:flex;gap:8px;margin-top:6px}

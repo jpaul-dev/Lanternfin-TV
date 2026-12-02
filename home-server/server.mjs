@@ -7,6 +7,7 @@ import { networkInterfaces, homedir } from 'node:os'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { HomeStore } from './store.mjs'
+import { guardViewer, ViewerAccess } from './viewer-access.mjs'
 import { mediaRequest, relay, serveMediaFile } from './relay.mjs'
 import { Compatibility } from './compatibility.mjs'
 import { MediaTickets } from './media-tickets.mjs'
@@ -65,6 +66,7 @@ export async function startServer(options = {}) {
     await lock.writeFile(JSON.stringify({ pid: process.pid }))
   }
   const store = new HomeStore(resolve(dataDir, 'home.sqlite'))
+  const profiles = new ViewerAccess(store)
   const mediaTickets = new MediaTickets(token => store.authorize(token))
   const addresses = await advertisedAddresses()
   const control = randomBytes(32).toString('hex'), instance = randomBytes(12).toString('hex')
@@ -134,6 +136,7 @@ export async function startServer(options = {}) {
       if (url.pathname === '/_home/control' && req.method === 'POST') {
         if (!loopback || tunnel || !sameSecret(req.headers['x-home-control'], control)) return json(res, { error: 'Not authorized.' }, 401)
         const data = await body(req)
+        if (data.action === 'admin-code') return json(res, { code:profiles.issueAdminCode() })
         if (data.action === 'stop') { json(res, { stopped: true }); setTimeout(() => void close(), 50); return }
         if (data.action === 'code') {
           store.renewCode()
@@ -159,22 +162,28 @@ export async function startServer(options = {}) {
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         return res.end(await readFile(resolve(here, 'login.html')))
       }
-      if (url.pathname === '/_home/viewers') {
-        if (req.method === 'GET') return json(res, { viewers: store.viewers() })
-        if (req.method === 'POST') {
-          const { name } = await body(req)
-          try { return json(res, store.createViewer(name), 201) }
-          catch (error) { return json(res, { error: error.message }, 400) }
-        }
-        return json(res, { error: 'Method not allowed.' }, 405)
-      }
       const viewer = req.headers['x-lanternfin-viewer'] ?? 'household'
+      const checkViewer = () => profiles.check(viewer, device.id, req.headers['x-viewer-proof'])
+      if (url.pathname === '/_home/viewers' || url.pathname.startsWith('/_home/viewers/')) {
+        try {
+          if (req.method === 'GET' && url.pathname === '/_home/viewers') return json(res, { viewers:profiles.list(device.id) })
+          if (req.method === 'GET' && url.pathname === '/_home/viewers/check') { checkViewer(); return json(res, { ok:true }) }
+          if (req.method !== 'POST') return json(res, { error:'Method not allowed.' },405)
+          const data = await body(req)
+          if (url.pathname === '/_home/viewers') return json(res, await profiles.create(data.name, data.pin, device.id),201)
+          if (url.pathname === '/_home/viewers/unlock') return json(res, await profiles.unlock(data.id,data.pin,device.id))
+          if (url.pathname === '/_home/viewers/admin') return json(res, profiles.claimAdmin(data.code,device.id))
+          if (url.pathname === '/_home/viewers/edit') return json(res, await profiles.edit(data,device.id,profiles.isAdmin(device.id,data.adminToken)))
+          return json(res, {error:'Not found.'},404)
+        } catch (error) { return json(res, {error:error.message},error.status || 400) }
+      }
       if (url.pathname === '/_home/state' && req.method === 'GET') {
+        checkViewer()
         const since = Number(url.searchParams.get('since') || 0)
         if (!Number.isSafeInteger(since) || since < 0) throw new Error('Invalid sync cursor.')
         return json(res, store.snapshot(since, viewer))
       }
-      if (url.pathname === '/_home/sync' && req.method === 'POST') { const data = await body(req); return json(res, store.sync(data.changes, data.since, viewer)) }
+      if (url.pathname === '/_home/sync' && req.method === 'POST') { const data = await body(req); checkViewer(); return json(res, store.sync(data.changes, data.since, viewer)) }
       if (url.pathname === '/_home/devices' && req.method === 'GET') return json(res, { devices: store.devices(), current: device.id })
       if (url.pathname === '/_home/revoke' && req.method === 'POST') { store.revoke((await body(req)).id); return json(res, { ok: true }) }
       if (url.pathname === '/_home/logout' && req.method === 'POST') { store.revoke(device.id); res.setHeader('Set-Cookie', tunnel ? publicCookie('') : 'lf_home=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); return json(res, { ok: true }) }
@@ -235,13 +244,14 @@ export async function startServer(options = {}) {
       if (file.endsWith('.html')) {
         const html = await readFile(file, 'utf8')
         if (tunnel) res.setHeader('Set-Cookie', publicCookie(token))
-        return res.end(html.replace('<head>', `<head><script>window.__LANTERNFIN_HOME__=true;window.__LANTERNFIN_HOME_ID__=${JSON.stringify(store.id)};</script>`))
+        const locked = store.db.prepare('SELECT id FROM viewers WHERE pin IS NOT NULL').all().map(row => row.id)
+        return res.end(html.replace('<head>', () => `<head><script>window.__LANTERNFIN_HOME__=true;window.__LANTERNFIN_HOME_ID__=${JSON.stringify(store.id)};(${guardViewer})(window.__LANTERNFIN_HOME_ID__,${JSON.stringify(locked)});</script>`))
       }
       createReadStream(file).on('error', () => res.destroy()).pipe(res)
     } catch (e) {
       // Provider URLs, account passwords and tokens must never reach logs or error pages.
       if (res.headersSent) res.destroy()
-      else json(res, { error: [401, 409, 429].includes(e.status) ? e.message : 'The request could not be completed. Check the connection and supplied values.' }, e.status || 400)
+      else json(res, { error: [401, 409, 423, 429].includes(e.status) ? e.message : 'The request could not be completed. Check the connection and supplied values.' }, e.status || 400)
     }
   })
   server.requestTimeout = 60000

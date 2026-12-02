@@ -21,9 +21,13 @@ export const activeViewer = initialViewer()
 export function viewerStorageKey(key: string): string {
   return activeViewer === 'household' ? key : `${key}.${homeId}.${activeViewer}`
 }
-export function selectViewer(id: string) {
+export function viewerProof(): string | null { return sessionStorage.getItem(selectionKey + '_proof') }
+export function clearViewerProof() { sessionStorage.removeItem(selectionKey + '_proof') }
+export function selectViewer(id: string, proof?: string) {
   if (!homeId || !valid(id)) throw new Error('Choose an available Home profile.')
   sessionStorage.setItem(selectionKey, id)
+  if (proof) sessionStorage.setItem(selectionKey + '_proof', proof)
+  else clearViewerProof()
   localStorage.setItem(selectionKey, id)
   location.replace('/')
 }

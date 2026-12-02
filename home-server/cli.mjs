@@ -24,7 +24,7 @@ function build() {
 }
 try {
   if (Number(process.versions.node.split('.')[0]) < 24) throw new Error('Lanternfin Home needs Node.js 24 or later.')
-  if (!['start', 'code', 'stop', 'status'].includes(command)) throw new Error('Usage: node home-server/cli.mjs start|code|stop|status [--rebuild] [--no-open]')
+  if (!['start', 'code', 'admin', 'stop', 'status'].includes(command)) throw new Error('Usage: node home-server/cli.mjs start|code|admin|stop|status [--rebuild] [--no-open]')
   let state = await running(), live
   if (state) try { live = await control(state, 'status') } catch { /* Stale runtime files are checked by the server lock. */ }
   if (command === 'stop') {
@@ -48,6 +48,12 @@ try {
     // Give mDNS probing a moment to choose a unique name before printing it.
     for (let i = 0; i < 20 && live.discovery === 'Starting'; i++) { await delay(250); live = await control(state, 'status') }
   } else if (live && process.argv.includes('--rebuild')) throw new Error('Run stop first, then start --rebuild, so the running app is not replaced during playback.')
+  if (command === 'admin') {
+    const {code} = await control(state, 'admin-code')
+    if (!code) throw new Error('Restart Home to enable profile administration.')
+    console.log(`On the profile picker, open Manage profiles, then Admin access.\n\n  Admin code: ${code}\n\nThis code works once within five minutes. Enter it only in your own paired browser.`)
+    process.exit(0)
+  }
   const info = command === 'status' ? live : await control(state, 'code')
   if (command !== 'status' && !info.invite) throw new Error('Restart Lanternfin Home with stop and start to enable sign-in links.')
   const suffix = info.port === 80 ? '' : `:${info.port}`

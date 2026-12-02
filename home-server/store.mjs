@@ -10,11 +10,14 @@ export class HomeStore {
       CREATE TABLE IF NOT EXISTS records (key TEXT PRIMARY KEY, value TEXT NOT NULL, version INTEGER NOT NULL, changed INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS viewers (id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE);
-      INSERT OR IGNORE INTO viewers VALUES ('household','Household');
+      INSERT OR IGNORE INTO viewers (id,name) VALUES ('household','Household');
       CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);`)
     if (!this.db.prepare('SELECT value FROM metadata WHERE key=?').get('id')) this.db.prepare('INSERT INTO metadata VALUES (?,?)').run('id', randomBytes(16).toString('hex'))
     this.id = this.db.prepare('SELECT value FROM metadata WHERE key=?').get('id').value
+    const viewerColumns = this.db.prepare('PRAGMA table_info(viewers)').all()
+    if (!viewerColumns.some(column => column.name === 'owner')) this.db.exec('ALTER TABLE viewers ADD COLUMN owner TEXT')
+    if (!viewerColumns.some(column => column.name === 'pin')) this.db.exec('ALTER TABLE viewers ADD COLUMN pin TEXT')
     // Existing devices keep their LAN credentials. Only a public invite sets this column.
     if (!this.db.prepare('PRAGMA table_info(devices)').all().some(column => column.name === 'public_origin'))
       this.db.exec('ALTER TABLE devices ADD COLUMN public_origin TEXT')
@@ -56,12 +59,15 @@ export class HomeStore {
   devices() { return this.db.prepare('SELECT id,name,created FROM devices ORDER BY created').all() }
   revoke(id) { this.db.prepare('DELETE FROM devices WHERE id=?').run(id) }
   viewers() { return this.db.prepare('SELECT id,name FROM viewers ORDER BY rowid').all() }
-  createViewer(name) {
+  viewerName(name, id = '') {
     if (typeof name !== 'string' || !name.trim() || name.trim().length > 40 || /[\x00-\x1f]/.test(name)) throw new Error('Choose a name between 1 and 40 characters.')
+    if (this.db.prepare('SELECT id FROM viewers WHERE name=? AND id<>?').get(name.trim(), id)) throw new Error('A profile with that name already exists.')
+    return name.trim()
+  }
+  createViewer(name, owner = null, pin = null) {
     if (this.viewers().length >= 32) throw new Error('This home has reached its 32-profile limit.')
-    if (this.db.prepare('SELECT id FROM viewers WHERE name=?').get(name.trim())) throw new Error('A profile with that name already exists.')
-    const viewer = { id: randomBytes(12).toString('hex'), name: name.trim() }
-    this.db.prepare('INSERT INTO viewers VALUES (?,?)').run(viewer.id, viewer.name)
+    const viewer = { id: randomBytes(12).toString('hex'), name: this.viewerName(name) }
+    this.db.prepare('INSERT INTO viewers (id,name,owner,pin) VALUES (?,?,?,?)').run(viewer.id, viewer.name, owner, pin)
     return viewer
   }
   viewerPrefix(viewer) {

@@ -1,5 +1,5 @@
 import { validateHomeRow } from '../../../shared/home-protocol.mjs'
-import { activeViewer, viewerStorageKey } from './home-viewer'
+import { activeViewer, viewerProof, viewerStorageKey } from './home-viewer'
 
 export type HomeRow = { key: string; value: any; version: number; changed: number }
 type Change = { key: string; value: any; base: number; op: string }
@@ -51,13 +51,18 @@ export async function homeRequest(path: string, data?: unknown, connection = hom
   const base = homeHosted() ? location.origin : connection?.url
   if (!base) throw new Error('Connect to Lanternfin Home first.')
   const headers: Record<string, string> = { 'X-Lanternfin-Home': '1' }
-  if (homeHosted() && activeViewer !== 'household') headers['X-Lanternfin-Viewer'] = activeViewer
+  if (homeHosted() && activeViewer !== 'household') {
+    headers['X-Lanternfin-Viewer'] = activeViewer
+    const proof = viewerProof()
+    if (proof) headers['X-Viewer-Proof'] = proof
+  }
   if (!homeHosted() && connection?.token) headers.Authorization = `Bearer ${connection.token}`
   if (data !== undefined) headers['Content-Type'] = 'application/json'
   const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const response = await transport(base + '/_home/' + path, { method: data === undefined ? 'GET' : 'POST', headers, body: data === undefined ? undefined : JSON.stringify(data), signal: controller.signal })
     const result = await response.json()
+    if (response.status === 423 && homeHosted() && location.pathname.replace(/\/$/, '') !== '/viewers') location.replace('/viewers/')
     if (!response.ok) throw new Error(response.status === 401 ? 'Pair this device again to reconnect.' : result.error || 'Home sync is unavailable.')
     return result
   } finally { clearTimeout(timeout) }
