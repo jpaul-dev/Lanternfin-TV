@@ -6,7 +6,7 @@ import { normalizeContentLanguage } from './content-language'
 import { DEFAULT_HOME_ROWS, normalizeHomeRows, type HomeRow } from './home-config'
 export type UpdateChannel = 'stable' | 'beta'
 export type Preferences = { theme: 'dark' | 'light' | 'system'; accent: AccentChoice; scale: number; overscan: number; reducedMotion: boolean; audio: string; subtitles: string; guideClock: string; autoNext: boolean; groupLanguages: boolean; contentLanguage: string; interfaceLanguage: string; homeRows: HomeRow[]; updateChannel: UpdateChannel }
-export const DEFAULTS: Preferences = { theme: 'dark', accent: 'fuchsia', scale: 1, overscan: 0, reducedMotion: false, audio: 'auto', subtitles: 'off', guideClock: 'auto', autoNext: false, groupLanguages: false, contentLanguage: 'auto', interfaceLanguage: 'auto', homeRows: [...DEFAULT_HOME_ROWS], updateChannel: 'stable' }
+export const DEFAULTS: Preferences = { theme: 'dark', accent: 'lanternfin', scale: 1, overscan: 0, reducedMotion: false, audio: 'auto', subtitles: 'off', guideClock: 'auto', autoNext: false, groupLanguages: false, contentLanguage: 'auto', interfaceLanguage: 'auto', homeRows: [...DEFAULT_HOME_ROWS], updateChannel: 'stable' }
 const KEY = 'lanternfin.tv.preferences.v1'
 const owns = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key)
 export function normalizePreferences(raw: unknown): Preferences {

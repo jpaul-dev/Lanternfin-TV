@@ -296,9 +296,11 @@ describe("accent (random sentinel)", () => {
     expect(sessionStorage.getItem("xt_accent_roll")).toBeNull()
   })
 
-  it("falls back to fuchsia for a bogus stored accent value", async () => {
+  it("uses Lanternfin green for a missing or invalid stored accent", async () => {
     localStorage.setItem("xt_accent", "not-a-real-color")
     const { getAccent } = await import("@/scripts/lib/app-settings.js")
+    expect(getAccent()).toBe("lanternfin")
+    localStorage.setItem("xt_accent", "fuchsia")
     expect(getAccent()).toBe("fuchsia")
   })
 })

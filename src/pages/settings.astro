@@ -337,6 +337,9 @@ const navStructure: NavSection[] = [
                     role="radiogroup"
                     data-i18n-attr="aria-label:settings.accent.label"
                     aria-label="Accent color">
+                    <button type="button" role="radio" data-accent-value="lanternfin" aria-checked="false" data-i18n-attr="title:settings.accent.lanternfin;aria-label:settings.accent.lanternfin" title="Lanternfin" aria-label="Lanternfin" class="accent-btn btn group size-11 p-0" style="--swatch: var(--accent-swatch-lanternfin)">
+                      <span class="size-5 rounded-full bg-(--swatch) group-aria-checked:ring-2 group-aria-checked:ring-(--swatch) group-aria-checked:ring-offset-2 group-aria-checked:ring-offset-surface" aria-hidden="true"></span>
+                    </button>
                     <button type="button" role="radio" data-accent-value="fuchsia" aria-checked="false" data-i18n-attr="title:settings.accent.fuchsia;aria-label:settings.accent.fuchsia" title="Fuchsia" aria-label="Fuchsia" class="accent-btn btn group size-11 p-0" style="--swatch: var(--accent-swatch-fuchsia)">
                       <span class="size-5 rounded-full bg-(--swatch) group-aria-checked:ring-2 group-aria-checked:ring-(--swatch) group-aria-checked:ring-offset-2 group-aria-checked:ring-offset-surface" aria-hidden="true"></span>
                     </button>
@@ -457,7 +460,7 @@ const navStructure: NavSection[] = [
                       themeBtns[j].setAttribute("aria-checked", themeBtns[j].getAttribute("data-theme") === currentTheme ? "true" : "false");
                     }
                   }
-                  var currentAccent = localStorage.getItem("xt_accent") || "fuchsia";
+                  var currentAccent = localStorage.getItem("xt_accent") || "lanternfin";
                   var accentGroup = document.getElementById("settings-accent");
                   if (accentGroup) {
                     var accentBtns = accentGroup.querySelectorAll(".accent-btn");
@@ -516,12 +519,12 @@ const navStructure: NavSection[] = [
           </div>
           <div class="settings-rows">
 
-            <!-- Interface sounds: launch chime + D-pad navigation ticks -->
+            <!-- Optional remote and keyboard feedback -->
             <div id="card-ui-sounds" data-settings-item class="settings-row scroll-mt-6 lg:scroll-mt-20">
               <div class="settings-row__text">
                 <h3 data-i18n="settings.uiSounds.title" class="text-sm font-medium leading-snug">Interface sounds</h3>
                 <p data-i18n="settings.uiSounds.helperLong" class="text-xs text-fg-3">
-                  A soft chime when the app starts and gentle ticks when moving around with a remote or keyboard. Mouse and touch stay silent.
+                  Gentle feedback when navigating with a remote or keyboard.
                 </p>
               </div>
               <div class="settings-row__control">
@@ -3586,7 +3589,7 @@ const navStructure: NavSection[] = [
       const target = /** @type {HTMLElement} */ (event.target)
       const btn = target.closest(".accent-btn")
       if (!btn) return
-      setAccent(btn.dataset.accentValue || "fuchsia")
+      setAccent(btn.dataset.accentValue || "lanternfin")
       syncAccentButtons()
     })
     syncAccentButtons()

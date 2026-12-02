@@ -199,7 +199,7 @@ video::cue{font-family:Geist,Arial,sans-serif;background:#000b;color:#fff}
 #player-surface .shaka-text-container .shaka-text-wrapper{display:inline;background:none}
 
 /* Match the Android TV shell's compact icon rail and category/list/guide composition. */
-:root{background:#0b1014;--surface:#151b20;--line:#2c343b;--muted:#83909a;--accent:#e68bdf;font-size:max(12px,min(1.6667vw,2.963vh))}
+:root{background:#0b1014;--surface:#151b20;--line:#2c343b;--muted:#83909a;--accent:#59dbc3;font-size:max(12px,min(1.6667vw,2.963vh))}
 .in-library #app{padding:1.5rem 1.5rem 1rem 6.5rem;max-width:none}
 .in-library header{display:none}
 #tv-nav{width:5rem;padding:.5rem;background:#0b1014;border:0;gap:.3rem;transition:width .15s;overflow:hidden}

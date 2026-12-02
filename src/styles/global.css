@@ -110,7 +110,7 @@ html.xt-theme-switching::view-transition-new(root) {
     }
 }
 
-/* Theme tokens - slate foundation + soft fuchsia accent.*/
+/* Theme tokens - slate foundation and Lanternfin green.*/
 :root {
     color-scheme: light dark;
 }
@@ -135,9 +135,9 @@ html.xt-theme-switching::view-transition-new(root) {
     --color-fg-2: light-dark(oklch(0.4   0.028 var(--xt-tint-hue)), oklch(0.78  0.011 250));
     --color-fg-3: light-dark(oklch(0.45  0.026 var(--xt-tint-hue)), oklch(0.6   0.011 250));
 
-    /* - accent: a single soft fuchsia - */
-    --color-accent:      light-dark(oklch(0.50 0.20 330), oklch(0.78 0.15 330));
-    --color-accent-soft: light-dark(oklch(0.50 0.20 330 / 0.12), oklch(0.78 0.15 330 / 0.18));
+    /* Household default. The darker light-theme shade keeps text legible. */
+    --color-accent:      light-dark(#106a5c, #59dbc3);
+    --color-accent-soft: light-dark(rgb(16 106 92 / 12%), rgb(89 219 195 / 18%));
     --color-on-accent:   white;
 
     /* - semantic states - */
@@ -163,7 +163,8 @@ html.xt-theme-switching::view-transition-new(root) {
 
 /* Accent presets */
 :root {
-    --xt-tint-hue: 330;
+    --xt-tint-hue: 178;
+    --accent-swatch-lanternfin: light-dark(#106a5c, #59dbc3);
     --accent-swatch-fuchsia: light-dark(oklch(0.50 0.20 330), oklch(0.78 0.15 330));
     --accent-swatch-rose:    light-dark(oklch(0.50 0.20 20 ), oklch(0.78 0.15 20 ));
     --accent-swatch-ember:   light-dark(oklch(0.50 0.20 55 ), oklch(0.78 0.15 55 ));
@@ -179,6 +180,14 @@ html.xt-theme-switching::view-transition-new(root) {
     --accent-swatch-white:   light-dark(oklch(0.30 0.005 260), oklch(0.97 0 0));
 }
 
+:root:not([data-accent]), :root[data-accent="lanternfin"] {
+    --color-on-accent: light-dark(white, #102934);
+}
+:root[data-accent="fuchsia"] {
+    --xt-tint-hue: 330;
+    --color-accent: var(--accent-swatch-fuchsia);
+    --color-accent-soft: light-dark(oklch(0.50 0.20 330 / 0.12), oklch(0.78 0.15 330 / 0.18));
+}
 :root[data-accent="rose"] {
     --xt-tint-hue: 20;
     --color-accent:      var(--accent-swatch-rose);

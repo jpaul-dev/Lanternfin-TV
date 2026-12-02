@@ -1,0 +1,45 @@
+# Flathub submission manifest for Lanternfin TV (Tauri desktop build).
+id: io.github.jpauldev.lanternfin
+runtime: org.gnome.Platform
+runtime-version: "50"
+sdk: org.gnome.Sdk
+command: lanternfin-tv
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio
+  # Downloads default here; picking another folder routes through the portal instead.
+  - --filesystem=xdg-download
+  # Discord Rich Presence talks to the client over this socket; no portal covers it.
+  - --filesystem=xdg-run/discord-ipc-0
+  # Tray icon registration (libayatana-appindicator); no portal covers this.
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Desktop notifications; notify-rust calls this name directly, not the portal.
+  - --talk-name=org.freedesktop.Notifications
+
+modules:
+  - name: lanternfin-tv
+    buildsystem: simple
+    build-commands:
+      - ar -x *.deb
+      - tar -xf data.tar.gz
+      - install -Dm755 usr/bin/lanternfin-tv $FLATPAK_DEST/bin/lanternfin-tv
+      - install -Dm755 usr/bin/infinitv-ffmpeg $FLATPAK_DEST/bin/infinitv-ffmpeg
+      - install -Dm644 "usr/share/icons/hicolor/32x32/apps/lanternfin-tv.png" $FLATPAK_DEST/share/icons/hicolor/32x32/apps/$FLATPAK_ID.png
+      - install -Dm644 "usr/share/icons/hicolor/128x128/apps/lanternfin-tv.png" $FLATPAK_DEST/share/icons/hicolor/128x128/apps/$FLATPAK_ID.png
+      - install -Dm644 "usr/share/icons/hicolor/256x256@2/apps/lanternfin-tv.png" "$FLATPAK_DEST/share/icons/hicolor/256x256@2/apps/$FLATPAK_ID.png"
+      - install -Dm644 "usr/share/applications/Lanternfin TV.desktop" $FLATPAK_DEST/share/applications/$FLATPAK_ID.desktop
+      - sed -i "s/^Icon=.*/Icon=$FLATPAK_ID/" $FLATPAK_DEST/share/applications/$FLATPAK_ID.desktop
+      - install -Dm644 $FLATPAK_ID.metainfo.xml $FLATPAK_DEST/share/metainfo/$FLATPAK_ID.metainfo.xml
+      - install -Dm644 LICENSE $FLATPAK_DEST/share/licenses/$FLATPAK_ID/LICENSE
+    sources:
+      # Copy the fork's locally built x86_64 Tauri bundle here before packaging.
+      - type: file
+        path: app.deb
+      - type: file
+        path: ../../LICENSE
+      - type: file
+        path: io.github.jpauldev.lanternfin.metainfo.xml

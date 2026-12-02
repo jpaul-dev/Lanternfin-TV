@@ -29,7 +29,7 @@ it('keeps a stable random accent if session storage denies reads or writes, incl
   clearAccentRoll(blocked); vi.spyOn(Math, 'random').mockReturnValue(0)
   expect(resolveAccent('random', blocked)).toBe('fuchsia')
   vi.mocked(Math.random).mockReturnValue(0.95); expect(resolveAccent('random', blocked)).toBe('fuchsia')
-  clearAccentRoll(blocked); expect(resolveAccent('random', blocked)).toBe('white')
+  clearAccentRoll(blocked); expect(resolveAccent('random', blocked)).toBe('lanternfin')
 })
 
 it('applies a source override in both themes without changing the saved global accent', () => {

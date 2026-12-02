@@ -4,7 +4,7 @@ import WebKit
 
 @main
 struct LanternfinApp: App {
-    var body: some Scene { WindowGroup { Shell().tint(Color(red: 0.34, green: 0.85, blue: 0.75)).preferredColorScheme(.dark) } }
+    var body: some Scene { WindowGroup { Shell().tint(Color(red: 89/255, green: 219/255, blue: 195/255)).preferredColorScheme(.dark) } }
 }
 
 private enum Page { case welcome, connect, standalone, library, home }

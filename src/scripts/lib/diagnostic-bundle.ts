@@ -260,7 +260,7 @@ export function suggestedBundleFilename(appVersion: string | null, createdAt: Da
   const stamp =
     `${createdAt.getFullYear()}${pad(createdAt.getMonth() + 1)}${pad(createdAt.getDate())}` +
     `-${pad(createdAt.getHours())}${pad(createdAt.getMinutes())}`
-  return sanitizeFilename(`extreme-infinitv-diagnostics-${version}-${stamp}.zip`)
+  return sanitizeFilename(`lanternfin-diagnostics-${version}-${stamp}.zip`)
 }
 
 export function recentLogFileNames(now: Date, days: number): string[] {

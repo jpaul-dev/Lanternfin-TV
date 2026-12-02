@@ -68,3 +68,5 @@ proxy/.dev.vars
 proxy/node_modules/
 proxy/.wrangler/
 proxy/worker-configuration.d.ts
+
+/packaging/flatpak/app.deb

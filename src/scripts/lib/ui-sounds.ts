@@ -1,23 +1,21 @@
-// UI sound effects: launch chime + keyboard/D-pad nav ticks. Mouse and touch
+// UI sound effects: keyboard/D-pad feedback. Mouse and touch
 // stay silent. Assets in public/sounds/ (provenance in its README.md).
 
 import { getUiSoundsEnabled } from "@/scripts/lib/app-settings.js"
 import { log } from "@/scripts/lib/log.js"
 import { getSharedAudioContext } from "@/scripts/lib/audio-context.ts"
 
-export type UiSoundKind = "nav" | "select" | "confirm" | "launch"
+export type UiSoundKind = "nav" | "select" | "confirm"
 
 const SOUND_FILES: Record<UiSoundKind, string> = {
   nav: "ui-nav.wav",
   select: "ui-select.wav",
   confirm: "ui-confirm.wav",
-  launch: "ui-launch.wav",
 }
 
 const NAV_THROTTLE_MS = 45
 const KEY_MODALITY_WINDOW_MS = 200
 const SELECT_DEFER_MS = 20
-const LAUNCH_CHIME_FLAG = "xt_ui_launch_chimed"
 
 const bufferCache = new Map<UiSoundKind, Promise<AudioBuffer | null>>()
 let lastNavPlayAt = 0
@@ -84,15 +82,6 @@ export async function playUiSound(kind: UiSoundKind): Promise<boolean> {
   source.connect(ctx.destination)
   source.start()
   return true
-}
-
-/** Marks the boot chime as already used this session without playing it. */
-export function suppressLaunchChime(): void {
-  try {
-    sessionStorage.setItem(LAUNCH_CHIME_FLAG, "1")
-  } catch {
-    /* ignore */
-  }
 }
 
 function isVideoPlaying(): boolean {
@@ -194,21 +183,5 @@ export function initUiSounds(): void {
     const warm = () => void loadBuffer("nav")
     if ("requestIdleCallback" in window) requestIdleCallback(warm)
     else setTimeout(warm, 300)
-
-    try {
-      if (!sessionStorage.getItem(LAUNCH_CHIME_FLAG)) {
-        // Flag only after real playback; autoplay-blocked loads retry next page.
-        void playUiSound("launch").then((played) => {
-          if (!played) return
-          try {
-            sessionStorage.setItem(LAUNCH_CHIME_FLAG, "1")
-          } catch {
-            /* ignore */
-          }
-        })
-      }
-    } catch {
-      /* no sessionStorage: skip rather than re-chime per page */
-    }
   }
 }

@@ -9,20 +9,7 @@ import ReceiverLayout from "@/layouts/ReceiverLayout.astro"
 			class="xt-receiver-view relative h-full w-full grid grid-rows-[1fr_auto_1fr] p-3 sm:p-4 lg:p-5 transition-transform duration-[2000ms] ease-linear">
 
 			<div class="self-start flex items-center gap-1.5 text-left">
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					viewBox="8 58 224 124"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
-					class="h-3.5 w-auto shrink-0 text-accent">
-					<path fill="none" stroke="currentColor" stroke-width="20" d="M65.6 70.2 A50 50 0 1 1 20.2 115.6" />
-					<circle fill="currentColor" cx="34.6" cy="84.6" r="9" />
-					<circle fill="none" stroke="currentColor" stroke-width="20" cx="170" cy="120" r="50" />
-					<rect fill="currentColor" x="146.5" y="94" width="13" height="52" rx="6.5" />
-					<rect fill="currentColor" x="164.5" y="102" width="13" height="36" rx="6.5" />
-					<rect fill="currentColor" x="182.5" y="110" width="13" height="20" rx="6.5" />
-				</svg>
+				<img src="/favicon.svg" alt="" aria-hidden="true" class="h-3.5 w-auto shrink-0 text-accent" />
 				<h1 id="receiver-device-name" class="text-[0.5625rem] sm:text-[0.625rem] font-medium text-fg-2">
 					<span id="receiver-name-skel" class="skel inline-block h-3 w-22 rounded-[0.1875rem] align-middle"></span>
 				</h1>
@@ -86,22 +73,9 @@ import ReceiverLayout from "@/layouts/ReceiverLayout.astro"
 				id="receiver-ambient-topbar"
 				class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between p-4 sm:p-6">
 				<div id="receiver-ambient-lockup" class="flex items-center gap-1">
-					<svg
-						xmlns="http://www.w3.org/2000/svg"
-						viewBox="8 58 224 124"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
-						class="h-4 sm:h-5 w-auto text-[#ec92e5]">
-						<path fill="none" stroke="currentColor" stroke-width="20" d="M65.6 70.2 A50 50 0 1 1 20.2 115.6" />
-						<circle fill="currentColor" cx="34.6" cy="84.6" r="9" />
-						<circle fill="none" stroke="currentColor" stroke-width="20" cx="170" cy="120" r="50" />
-						<rect fill="currentColor" x="146.5" y="94" width="13" height="52" rx="6.5" />
-						<rect fill="currentColor" x="164.5" y="102" width="13" height="36" rx="6.5" />
-						<rect fill="currentColor" x="182.5" y="110" width="13" height="20" rx="6.5" />
-					</svg>
+					<img src="/favicon.svg" alt="" aria-hidden="true" class="h-4 sm:h-5 w-auto" />
 					<p class="text-[0.625rem] sm:text-xs font-semibold tracking-[-0.02em]">
-						<span class="text-white">Infini</span><span class="font-extrabold text-[#ec92e5] tracking-[0.04em]">TV</span>
+						<span class="text-white">Lanternfin </span><span class="font-extrabold text-accent tracking-[0.04em]">TV</span>
 					</p>
 				</div>
 				<span id="receiver-ambient-clock" class="text-[0.9375rem] font-medium tabular-nums text-white/80 [text-shadow:0_2px_16px_rgb(0_0_0/0.6)]"></span>
@@ -111,23 +85,9 @@ import ReceiverLayout from "@/layouts/ReceiverLayout.astro"
 				id="receiver-ambient-brand"
 				class="hidden absolute inset-0 z-10 flex items-center justify-center transition-transform duration-[2000ms] ease-linear">
 				<div class="flex flex-col items-center gap-2">
-					<svg
-						id="receiver-ambient-brand-mark"
-						xmlns="http://www.w3.org/2000/svg"
-						viewBox="8 58 224 124"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
-						class="xt-ambient-brand-mark h-8 sm:h-10 w-auto text-[#ec92e5]">
-						<path fill="none" stroke="currentColor" stroke-width="20" d="M65.6 70.2 A50 50 0 1 1 20.2 115.6" />
-						<circle fill="currentColor" cx="34.6" cy="84.6" r="9" />
-						<circle fill="none" stroke="currentColor" stroke-width="20" cx="170" cy="120" r="50" />
-						<rect fill="currentColor" x="146.5" y="94" width="13" height="52" rx="6.5" />
-						<rect fill="currentColor" x="164.5" y="102" width="13" height="36" rx="6.5" />
-						<rect fill="currentColor" x="182.5" y="110" width="13" height="20" rx="6.5" />
-					</svg>
+					<img src="/favicon.svg" alt="" aria-hidden="true" class="xt-ambient-brand-mark h-8 sm:h-10 w-auto" />
 					<p class="text-xs sm:text-[0.9375rem] font-semibold tracking-[-0.02em]">
-						<span class="text-white">Infini</span><span class="font-extrabold text-[#ec92e5] tracking-[0.04em]">TV</span>
+						<span class="text-white">Lanternfin </span><span class="font-extrabold text-accent tracking-[0.04em]">TV</span>
 					</p>
 				</div>
 			</div>

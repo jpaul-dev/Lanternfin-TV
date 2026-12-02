@@ -51,7 +51,8 @@ const EVT_CHANGED = "xt:settings-changed"
 export const PERF_MODE_EVENT = "xt:perf-mode-changed"
 export const CONTENT_LANGUAGE_EVENT = "xt:content-language-changed"
 export const ACCENT_EVENT = "xt:accent-changed"
-export const ACCENT_PRESETS = ["fuchsia", "rose", "ember", "emerald", "cyan", "blue", "violet", "gold", "lime", "teal", "silver", "white"]
+export const DEFAULT_ACCENT = "lanternfin"
+export const ACCENT_PRESETS = [DEFAULT_ACCENT, "fuchsia", "rose", "ember", "emerald", "cyan", "blue", "violet", "gold", "lime", "teal", "silver", "white"]
 export const ACCENT_RANDOM_ID = "random"
 export const ACCENT_RANDOM_SWATCH = "conic-gradient(red, orange, yellow, green, cyan, blue, magenta, red)"
 const ACCENT_ROLL_KEY = "xt_accent_roll"
@@ -274,7 +275,7 @@ export function setPerfMode(on) {
 // Accent color
 export function getAccent() {
   const stored = readLS(KEY_ACCENT, "")
-  return stored === ACCENT_RANDOM_ID || ACCENT_PRESETS.includes(stored) ? stored : "fuchsia"
+  return stored === ACCENT_RANDOM_ID || ACCENT_PRESETS.includes(stored) ? stored : DEFAULT_ACCENT
 }
 
 /** Picks a roll from `presets`, reusing `cachedRoll` when it's still a valid pick. */
@@ -311,12 +312,12 @@ export function resolveAccentForDisplay(accentId) {
 
 export function setAccent(accentId) {
   const normalized =
-    accentId === ACCENT_RANDOM_ID || ACCENT_PRESETS.includes(accentId) ? accentId : "fuchsia"
-  writeLS(KEY_ACCENT, normalized === "fuchsia" ? "" : normalized)
+    accentId === ACCENT_RANDOM_ID || ACCENT_PRESETS.includes(accentId) ? accentId : DEFAULT_ACCENT
+  writeLS(KEY_ACCENT, normalized)
   if (normalized === ACCENT_RANDOM_ID) clearAccentRoll()
   if (typeof document !== "undefined") {
     const effective = resolveAccentForDisplay(normalized)
-    if (effective === "fuchsia") document.documentElement.removeAttribute("data-accent")
+    if (effective === DEFAULT_ACCENT) document.documentElement.removeAttribute("data-accent")
     else document.documentElement.setAttribute("data-accent", effective)
     document.dispatchEvent(
       new CustomEvent(ACCENT_EVENT, { detail: { value: normalized } })
