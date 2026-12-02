@@ -35,3 +35,12 @@ for (const link of choices) link.addEventListener('click', event => {
 })
 select.addEventListener('change', () => choose(select.value))
 window.addEventListener('hashchange', route)
+
+// Without JavaScript the form submits the model and architecture terms through Google Advanced Search.
+document.querySelector('.model-lookup').addEventListener('formdata', event => {
+  const data = event.formData
+  const model = data.get('as_q').trim()
+  data.delete('as_q')
+  data.delete('as_oq')
+  data.set('q', model + ' Android TV supported app ABI 32-bit or 64-bit')
+})

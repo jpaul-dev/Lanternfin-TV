@@ -1,39 +1,41 @@
+<img src="branding/lanternfin.svg" alt="" width="72" height="72">
+
 # Lanternfin TV
 
-A standalone TV player for your own media sources. Open the app, add a playlist, and browse live TV, films and series with your remote. Casting is optional and off by default.
+Watch live channels, movies, and series from your own M3U playlist or Xtream account. Install a player on one screen, or run **Lanternfin Home** on your computer to share a library across your household.
 
-**Community alpha.** Use the installed players independently or run Lanternfin Home to share accounts and watch progress. Android phone and TV builds, LG webOS and Samsung Tizen developer packages, and an iPhone/iPad development project are available.
+**[Get started](https://jpaul-dev.github.io/Lanternfin-TV/)** · **[Download the community alpha](https://github.com/jpaul-dev/Lanternfin-TV/releases/tag/v0.1.0-alpha.1)**
 
-## Set up your household
+## Choose your screen
 
-**[Open the device setup and download guide](https://jpaul-dev.github.io/Lanternfin-TV/)** to choose a screen, join an existing household or download the Home setup kit. The kit also includes an offline copy in `onboarding/index.html`.
+| Where you want to watch | What to use |
+| --- | --- |
+| Android TV or Google TV | Install the 32-bit (ARMv7) or 64-bit (ARM64) TV APK. The guide includes a model lookup. [Choose a TV build](https://jpaul-dev.github.io/Lanternfin-TV/#android-tv) |
+| Android phone or tablet | Install the phone APK to watch directly. You can also browse on the phone and send a title to a paired Android TV. [Set up Android](https://jpaul-dev.github.io/Lanternfin-TV/#android-phone) |
+| LG webOS | The setup kit includes the TV preview and walks you through Developer Mode and installation. [Set up LG](https://jpaul-dev.github.io/Lanternfin-TV/#lg) |
+| Samsung Tizen | The wizard builds and signs the TV preview using your Samsung TV certificate. [Set up Samsung](https://jpaul-dev.github.io/Lanternfin-TV/#samsung) |
+| iPhone or iPad | Open a Home invite in Safari. A native development app also supports standalone playback and requires Xcode to install. [Apple options](https://jpaul-dev.github.io/Lanternfin-TV/#apple) |
+| Desktop or laptop | Open an invite in your browser to watch. A Windows, Mac, or Linux computer can also host the library. [Join Home](https://jpaul-dev.github.io/Lanternfin-TV/#browser) · [Host Home](https://jpaul-dev.github.io/Lanternfin-TV/#home) |
 
-1. Install Node.js 24 or newer on the computer that will host your library.
-2. Open **setup.bat** on Windows or run **sh setup.sh** on macOS or Linux. Choose **Set up Lanternfin Home**, click **Install Home tools** if prompted, and generate a sign-in link. The same wizard can install the LG or Samsung TV app.
-3. Open the entire link on your phone and add a playlist or Xtream account. On the installed TV app choose **Sign in with Home**, scan the QR from your signed-in phone and tap **Yes, sign in**.
+## Set up a household
 
-Each household runs its own server. Keep it awake for browser playback and syncing. Public hosting is optional. For launcher commands, profile management, private storage, audio tools and remote access, read the [Home guide](home-server/README.md). For Apple setup and standalone playback, see the [iPhone and iPad guide](apple/README.md).
+1. On a computer that can stay awake, install Node.js 24 or newer. Download and extract the **Home setup kit** from the [device guide](https://jpaul-dev.github.io/Lanternfin-TV/#home).
+2. Open `setup.bat` on Windows or run `sh setup.sh` on macOS or Linux. Choose **Set up Lanternfin Home**, install the tools when prompted, then select **Start Home and get sign-in link**.
+3. Open the complete invite on your phone, choose a viewer, and add your source under **Accounts**. On the TV, select **Sign in with Home**, scan the QR code with that phone, and tap **Yes, sign in**.
 
-## Origin and license
+If someone already runs Home, ask them for an invite and start at step 3. For a single installed player, open the app and add your source directly.
 
-Independent fork of [Extreme InfiniTV](https://github.com/infinitel8p/Extreme-InfiniTV), created by Ludovico Ferrara / InfiniteL8p and contributors. Original copyright (c) 2025 Ludovico Ferrara. Fork modifications (c) 2026 Lanternfin TV contributors. Licensed under [GPL-3.0-or-later](LICENSE). No upstream endorsement is implied. Full upstream Git history and license notices are preserved.
+## Once you’re watching
 
-## Builds
+- **Find what’s on.** Open the Live TV guide for channels and schedules supplied by your provider, or browse movies and series on demand.
+- **Pick up an episode.** Home remembers Xtream movie and episode progress for the selected browser viewer. Current installed Android and smart TV players share progress through the Household profile.
+- **Use your phone as the remote.** Enable **Settings → Phone companion** on Android TV, then choose **Connect to TV** on the Android phone. Select a movie, jump to a timestamp, or change available subtitle tracks from the couch.
+- **Find your next watch.** Home’s **Because you watched** row explains recommendations using your catalog and that viewer’s history. Matching runs on your Home computer.
 
-[Download the community alpha](https://github.com/jpaul-dev/Lanternfin-TV/releases/tag/v0.1.0-alpha.1) for signed Android phone and TV APKs, the LG and Samsung packages, the Home setup kit, checksums and corresponding source revisions.
+## Guides and source
 
-[GitHub Actions](https://github.com/jpaul-dev/Lanternfin-TV/actions/workflows/alpha.yml) builds the shared web app and standalone Android TV APKs for ARM64 and ARMv7. CI APKs are **unsigned**; they require your own signing key before installation. They are development artifacts, not store releases. See [build instructions](docs/ALPHA_BUILDS.md).
+The [Home handbook](https://github.com/jpaul-dev/Lanternfin-TV/blob/ports/webos-tizen/home-server/README.md) covers invites, profile PINs, backups, optional remote access, and audio and subtitle compatibility. The [release notes](https://github.com/jpaul-dev/Lanternfin-TV/releases/tag/v0.1.0-alpha.1) list the signed Android downloads, TV packages, checksums, and corresponding source revisions.
 
-The Android identity is `io.github.jpauldev.lanternfin`, separate from the original app. The inherited update signing key is removed. There are no inherited store publishing workflows. No upstream metadata relay is contacted by default.
+Development of the full suite is on the [`ports/webos-tizen` branch](https://github.com/jpaul-dev/Lanternfin-TV/tree/ports/webos-tizen). Use Node.js 24 and pnpm 10.31.0 there. Run `pnpm install --frozen-lockfile --ignore-scripts`, then `pnpm test` and `pnpm home:build`.
 
-The first web, ARM64, and ARMv7 builds passed; local signed alpha packages have been verified. See [build results and limitations](docs/BUILD_STATUS.md). Development builds have been exercised on a Sony A80J and an LG C1.
-
-## Review and roadmap
-
-Read the [security review and LG/Samsung plan](docs/fork-review/README.md), and [fork change notes](FORK_NOTES.md). The initial review found no clear evidence of deliberate malware. Remaining work includes encrypted credential storage, tighter desktop permissions, outstanding dependency advisories, physical TV testing, and platform-specific LG/Samsung players.
-
-Do not treat an alpha build as proof of device compatibility or security. Use test playlists first. No playlists, subscriptions, or rights to third-party media are supplied.
-
-## Local development
-
-Use Node.js 24 and pnpm 10.31.0. Run `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm test`, and `pnpm build`. The native Android toolchain is documented separately.
+Lanternfin is an independent fork of [Extreme InfiniTV](https://github.com/infinitel8p/Extreme-InfiniTV), created by Ludovico Ferrara (InfiniteL8p) and contributors. Original copyright © 2025 Ludovico Ferrara. Fork modifications © 2026 Lanternfin TV contributors. [GPL-3.0-or-later](LICENSE).

@@ -78,6 +78,14 @@ h3 { font-size: clamp(1.7rem, 2.6vw, 2.45rem); }
 .intro { font-size: 1.02rem; color: var(--muted); max-width: 65ch; margin: .7rem 0 0; }
 .downloads { gap: .85rem 1.15rem; margin-top: 1.1rem; }
 .text-link { font-weight: 605; font-size: .93rem; }
+.model-lookup { margin-top: 1.2rem; padding: 1rem; border-radius: .65rem; background: #f2f6ee; }
+.model-lookup label { font-weight: 640; }
+.model-lookup p { margin: .25rem 0 .75rem; color: var(--muted); }
+.lookup-fields { display: flex; flex-wrap: wrap; gap: .5rem; }
+.lookup-fields input[type="search"] { flex: 1 1 12rem; min-width: 0; border: 1px solid #9bac9c; border-radius: .55rem; padding: .65rem .85rem; font: inherit; color: var(--ink); background: white; }
+.lookup-fields button { font-family: inherit; color: #205b36; background: white; border-color: #77917e; cursor: pointer; }
+.lookup-fields button:hover { background: #e3efdf; }
+.lookup-fields :focus-visible { outline: 3px solid #1a995b; outline-offset: 3px; }
 .steps { padding: 1.5rem 0 0; list-style: none; counter-reset: step; margin: 1.55rem 0 0; border-top: 1px solid var(--line); }
 .steps li { position: relative; padding-left: 2.45rem; counter-increment: step; }
 .steps li + li { margin-top: 1.15rem; }
