@@ -8,6 +8,18 @@
   font-family: var(--font-sans),system-ui,sans-serif;
 }
 .lf-cinema .art-bottom {padding-top:12px}
+.lf-cinema .art-video-player .up-next-card {
+  background:#14251e;color:#f3faf5;border:1px solid #527762;text-align:left;line-height:1.4;
+}
+.lf-cinema .up-next-card :is(.text-fg-2,.text-fg-3) {color:#c5d9cc}
+.lf-cinema .up-next-card .text-fg {color:#f3faf5}
+.lf-cinema .up-next-card .text-eyebrow {color:#a4edbd}
+.lf-cinema .art-video-player .up-next-card button {
+  color:#e3efe6;background:#243b2d;border:1px solid #72947e;border-radius:8px;
+  padding:6px 12px;font:600 14px/1.3 system-ui,sans-serif;cursor:pointer;
+}
+.lf-cinema .art-video-player .up-next-card button:last-child {background:#a4edbd;color:#102519;border-color:#a4edbd}
+.lf-cinema .art-video-player .up-next-card button:focus-visible {outline:2px solid white;outline-offset:2px}
 .lf-cinema .art-video-player .art-notice {top:57px}
 .lf-cinema .art-video-player:is(.art-control-show,.art-hover) .lf-transport,.lf-transport:focus-within {pointer-events:auto}
 .lf-cinema .art-bottom>.art-progress,.lf-cinema .art-control-playAndPause,.lf-cinema .art-control-time {display:none!important}
