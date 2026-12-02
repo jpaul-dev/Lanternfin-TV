@@ -8,10 +8,8 @@ type ScreenVideo = HTMLVideoElement & {
 // The system picker needs a receiver-readable media URL. Give it a separate
 // element so choosing or cancelling a TV never replaces Shaka's local buffer.
 export function homeScreenPlayback(surface: Element, local: HTMLVideoElement, player: HomePlayback) {
-  const output = document.createElement('video') as ScreenVideo
-  const airplay = typeof output.webkitShowPlaybackTargetPicker === 'function'
-  const remote = output.remote
-  if (!airplay && !remote?.prompt) return
+  const airplay = typeof (local as ScreenVideo).webkitShowPlaybackTargetPicker === 'function'
+  if (!airplay && !local.remote?.prompt) return
   const name = airplay ? 'AirPlay' : 'Cast'
   const button = document.createElement('button')
   button.type = 'button'
@@ -32,10 +30,7 @@ export function homeScreenPlayback(surface: Element, local: HTMLVideoElement, pl
   const choose = dialog.querySelector<HTMLButtonElement>('[data-pick]')!
   const transport = dialog.querySelector<HTMLButtonElement>('[data-play]')!
   const here = dialog.querySelector<HTMLButtonElement>('[data-here]')!
-  output.playsInline = true
-  output.preload = 'none'
-  output.setAttribute('x-webkit-airplay', 'allow')
-  output.disableRemotePlayback = false
+  let output: ScreenVideo | undefined
   surface.append(dialog)
   let epoch = 0, grant = '', connected = false, title = ''
   function release(id: string) {
@@ -49,19 +44,24 @@ export function homeScreenPlayback(surface: Element, local: HTMLVideoElement, pl
     transport.hidden = here.hidden = true
     choose.textContent = 'Choose TV'
     choose.disabled = true
-    if (output.hasAttribute('src')) { output.pause(); output.removeAttribute('src'); output.load() }
-    output.remove()
+    if (output) {
+      output.remote?.removeEventListener('connect', onConnect)
+      output.remote?.removeEventListener('disconnect', onDisconnect)
+      output.removeEventListener('webkitcurrentplaybacktargetiswirelesschanged', wireless)
+      output.pause(); output.removeAttribute('src'); output.load(); output.remove()
+      output = undefined
+    }
     release(grant); grant = ''
   }
   function localResume(resume: boolean) {
-    const at = output.currentTime
+    const at = output?.currentTime || 0
     cleanup()
     if (!player.live() && Number.isFinite(at) && at > 0) local.currentTime = at
     if (resume) void local.play().catch(() => {})
     if (dialog.open) dialog.close()
   }
   function onConnect() {
-    if (connected || !grant) return
+    if (connected || !grant || !output) return
     connected = true
     const startAt = local.currentTime
     local.pause()
@@ -72,20 +72,31 @@ export function homeScreenPlayback(surface: Element, local: HTMLVideoElement, pl
     if (!player.live() && startAt > 0) output.currentTime = startAt
     void output.play().catch(() => { if (connected) status.textContent = 'Connected. Press Play to start on the TV.' })
   }
-  function onDisconnect() { if (connected) localResume(!output.paused) }
-  function wireless() { if (output.webkitCurrentPlaybackTargetIsWireless) onConnect(); else onDisconnect() }
-  function updatePlay() { transport.textContent = output.paused ? 'Play' : 'Pause' }
+  function onDisconnect() { if (connected && output) localResume(!output.paused) }
+  function wireless() { if (output?.webkitCurrentPlaybackTargetIsWireless) onConnect(); else onDisconnect() }
+  function updatePlay() { transport.textContent = output?.paused ? 'Play' : 'Pause' }
   function localPlay() {
     if (connected) { local.pause(); if (!dialog.open) dialog.showModal() }
   }
-  output.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', wireless)
-  remote?.addEventListener('connect', onConnect)
-  remote?.addEventListener('disconnect', onDisconnect)
-  output.addEventListener('play', updatePlay)
-  output.addEventListener('pause', updatePlay)
-  output.addEventListener('error', () => { if (grant) status.textContent = 'This TV could not play the stream. Check the TV’s format support and connection to Home.' })
+  function receiverVideo() {
+    const receiver = document.createElement('video') as ScreenVideo
+    receiver.playsInline = true
+    receiver.preload = 'none'
+    receiver.setAttribute('x-webkit-airplay', 'allow')
+    receiver.disableRemotePlayback = false
+    receiver.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', wireless)
+    receiver.remote?.addEventListener('connect', onConnect)
+    receiver.remote?.addEventListener('disconnect', onDisconnect)
+    receiver.addEventListener('play', updatePlay)
+    receiver.addEventListener('pause', updatePlay)
+    receiver.addEventListener('error', () => {
+      if (output === receiver) status.textContent = 'This TV could not play the stream. Check the TV’s format support and connection to Home.'
+    })
+    return receiver
+  }
   local.addEventListener('play', localPlay)
   transport.onclick = () => {
+    if (!output) return
     if (output.paused) void output.play().catch(() => { status.textContent = 'Playback could not start on the TV.' })
     else output.pause()
   }
@@ -110,6 +121,7 @@ export function homeScreenPlayback(surface: Element, local: HTMLVideoElement, pl
       const result = await response.json()
       if (current !== epoch) { release(result.id); return }
       grant = result.id
+      output = receiverVideo()
       dialog.append(output)
       output.src = result.url
       choose.disabled = false
@@ -118,10 +130,11 @@ export function homeScreenPlayback(surface: Element, local: HTMLVideoElement, pl
     } catch { if (current === epoch) status.textContent = 'Home could not prepare this stream for your TV.' }
   }
   choose.onclick = async () => {
+    if (!output) return
     // Keep the picker call inside the button gesture on both engines.
     try {
       if (airplay) output.webkitShowPlaybackTargetPicker!()
-      else await remote.prompt()
+      else await output.remote.prompt()
     } catch (error) {
       if ((error as Error).name === 'NotAllowedError') return
       status.textContent = 'No TV is available. Check the same Wi-Fi network and open Home over HTTPS for Cast.'
@@ -130,6 +143,7 @@ export function homeScreenPlayback(surface: Element, local: HTMLVideoElement, pl
   dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick = () => dialog.close()
   dialog.onkeydown = event => event.stopPropagation()
   dialog.addEventListener('close', () => {
+    if (dialog.open) return
     if (!connected) cleanup()
     if (dialog.isConnected) button.focus()
   })
@@ -138,8 +152,6 @@ export function homeScreenPlayback(surface: Element, local: HTMLVideoElement, pl
     dispose() {
       cleanup()
       local.removeEventListener('play', localPlay)
-      remote?.removeEventListener('connect', onConnect)
-      remote?.removeEventListener('disconnect', onDisconnect)
       dialog.remove(); button.remove()
     },
   }

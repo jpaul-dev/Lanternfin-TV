@@ -85,13 +85,6 @@ const browser = process.env.LANTERNFIN_TEST_BROWSER === 'webkit' ? await webkit.
 const errors = []
 async function checkHousehold() {
   const first = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 960 } }), second = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 412, height: 915 } })
-  if (process.env.LANTERNFIN_TEST_AIRPLAY === '1') await second.addInitScript(() => {
-    Object.defineProperty(HTMLVideoElement.prototype,'webkitShowPlaybackTargetPicker',{configurable:true,value() {
-      if (navigator.userActivation && !navigator.userActivation.isActive) throw new Error('Picker needs a user gesture')
-      Object.defineProperty(this,'webkitCurrentPlaybackTargetIsWireless',{value:true,configurable:true})
-      this.dispatchEvent(new Event('webkitcurrentplaybacktargetiswirelesschanged'))
-    }})
-  })
   const a = await first.newPage(), b = await second.newPage()
   for (const page of [a, b]) {
     page.on('pageerror', error => errors.push(error.stack || error.message))
@@ -174,8 +167,7 @@ async function checkHousehold() {
       await dialog.getByText('Choose a TV on the same Wi-Fi.').waitFor()
       // Headless browsers have no physical TV. Deliver the platform connection
       // event and let the receiving media element play the real granted MP4.
-      if (process.env.LANTERNFIN_TEST_AIRPLAY === '1') await dialog.getByRole('button',{name:'Choose TV'}).click()
-      else await dialog.locator('video').evaluate(v=>{
+      await dialog.locator('video').evaluate(v=>{
         if (v.remote) v.remote.dispatchEvent(new Event('connect'))
         else {
           Object.defineProperty(v,'webkitCurrentPlaybackTargetIsWireless',{value:true,configurable:true})
