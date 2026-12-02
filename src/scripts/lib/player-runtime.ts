@@ -1,4 +1,5 @@
-import { homeMediaUrl } from "./home-client"
+import { homeHosted, homeMediaUrl, homeRequest } from "./home-client"
+import { homePlayerControls } from "./home-player-controls"
 // Unified mount surface for the playback backends; the external MPV/VLC ones are desktop only.
 
 import { log, redactUrl } from "@/scripts/lib/log.js"
@@ -1196,6 +1197,7 @@ function attachHlsToVideo(
   // forceNative: this channel's audio (AC-3) cannot decode in this WebView's MSE.
   const preferNative =
     (forceNative && canPlayNativeHls) ||
+    (homeHosted() && canPlayNativeHls && /iPhone|iPad|iPod/i.test(navigator.userAgent)) ||
     shouldPreferNativeHls({ isMacOS, isTauri, canPlayNativeHls })
   if (preferNative) {
     // AVFoundation fetches everything itself: no custom UA/auth, no codec telemetry.
@@ -2377,6 +2379,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   // Matches mountVideoJs's default (preload: options.preload ?? "auto"); art.video isn't
   // guaranteed to exist synchronously, so fall back to the ready hook the same way
   // installSubtitleControl does below.
+  const removeHomeControls = homeHosted() ? homePlayerControls(container, art.video, () => pendingIsLive) : undefined
   const applyPreload = () => {
     if (art.video) art.video.preload = (options.preload ?? "auto") as HTMLVideoElement["preload"]
   }
@@ -2392,6 +2395,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   const hlsSubtitleControl = attachArtplayerHlsSubtitleControl(art, t)
 
   art.on("destroy", () => {
+    removeHomeControls?.()
     destroyArtEngines()
     subtitleManager.detach()
     audioControl.dispose()
@@ -2996,6 +3000,43 @@ function wireMonoAudioDisposal(handle: VjsLikeHandle): void {
   }
 }
 
+function wireHomePlayback(handle: VjsLikeHandle) {
+  let generation = 0, ticket = '', opening: Promise<void> | undefined
+  const originalSrc = handle.src.bind(handle), originalPlay = handle.play.bind(handle)
+  function release(id: string) {
+    // Dispose also runs on pagehide. A keepalive request lets WebKit finish
+    // releasing the grant after navigation has detached the old document.
+    if (id) void fetch('/_home/media-ticket', {
+      method: 'POST', credentials: 'same-origin', keepalive: true,
+      headers: { 'X-Lanternfin-Home': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ release: id }),
+    }).catch(() => {})
+  }
+  function clear() { generation++; opening = undefined; release(ticket); ticket = '' }
+  handle.src = options => {
+    clear()
+    const url = new URL(homeMediaUrl(options.src, { 'user-agent': getUserAgent() || DEFAULT_BROWSER_UA }), location.href)
+    if (url.origin !== location.origin || !url.pathname.startsWith('/_home/media/') || isDashSource(options.drm, options.src, options.type)) {
+      originalSrc(options); return
+    }
+    const epoch = generation
+    opening = homeRequest('media-ticket', { path: url.pathname + url.search }).then(grant => {
+      if (epoch !== generation) { release(grant.id); return }
+      ticket = grant.id
+      originalSrc({ ...options, src: new URL(grant.url, location.origin).href })
+    }).catch(() => {
+      if (epoch === generation) originalSrc(options)
+    }).finally(() => { if (epoch === generation) opening = undefined })
+  }
+  handle.play = () => {
+    const epoch = generation
+    return opening ? opening.then(() => { if (epoch === generation) return originalPlay() }) : originalPlay()
+  }
+  const reset = handle.reset?.bind(handle), dispose = handle.dispose?.bind(handle)
+  handle.reset = () => { clear(); reset?.() }
+  handle.dispose = () => { clear(); return dispose?.() }
+}
+
 // ---------------------------------------------------------------------------
 // Mount entry point
 // ---------------------------------------------------------------------------
@@ -3043,6 +3084,7 @@ export async function mountPlayer(
   }
   // artplayer (default)
   const handle = await mountArtPlayer(videoEl, options)
+  if (homeHosted()) wireHomePlayback(handle)
   wireMonoAudioDisposal(handle)
   return {
     kind: "embedded",

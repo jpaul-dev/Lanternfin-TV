@@ -1,5 +1,5 @@
 // Run after home:build. Optional local test movie: LANTERNFIN_TEST_MEDIA.
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 import { createServer } from 'node:http'
 import { mkdtemp, rm, mkdir, stat } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
@@ -39,7 +39,7 @@ const source = { type: 'xtream', title: 'Home test library', serverUrl: `http://
 const key = sourceKey(source), sourceRow = `source/${key}`, progressRow = `progress/${key}/vod/42`
 app.store.sync([{ key: sourceRow, value: source, base: 0, op: 'fixture-source' }, { key: progressRow, value: { position: 15, duration: 120, completed: false, name: 'Home sync test movie' }, base: 0, op: 'fixture-progress' }])
 const base = `http://127.0.0.1:${app.server.address().port}`
-const browser = await chromium.launch({ channel: process.env.LANTERNFIN_TEST_BROWSER || 'msedge', headless: true })
+const browser = process.env.LANTERNFIN_TEST_BROWSER === 'webkit' ? await webkit.launch() : await chromium.launch({ channel: process.env.LANTERNFIN_TEST_BROWSER || 'msedge', headless: true })
 const errors = []
 try {
   const first = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 960 } }), second = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 412, height: 915 } })
@@ -49,6 +49,7 @@ try {
     await page.goto(base)
     await page.locator('#code').fill(app.store.code)
     await page.getByRole('button', { name: 'Join this home' }).click()
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('xt_playlists') || '{}').entries?.length === 1)
     await page.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem('xt_prefs') || '{}')).some(p => p.progVod?.['42']?.position === 15))
   }
@@ -78,11 +79,46 @@ try {
     await b.getByText('A local fixture for testing household playback.', { exact: true }).waitFor()
     await b.locator('#movie-detail-play').click()
     try { await b.waitForFunction(() => Array.from(document.querySelectorAll('video')).some(v => !v.paused && v.currentTime > 0 && v.readyState >= 2), null, { timeout: 12000 }) } catch (error) { await b.screenshot({ path: resolve(projectRoot, 'artifacts/home-smoke/playback-failed.png') }); console.error(await b.evaluate(() => ({ text: document.body.innerText.slice(-2000), video: Array.from(document.querySelectorAll('video')).map(v => ({ src: v.currentSrc, paused: v.paused, ready: v.readyState, error: v.error?.message })) })), errors); throw error }
-    await b.evaluate(() => { const video = Array.from(document.querySelectorAll('video')).find(v => !v.paused); video.currentTime = Math.min(50, video.duration / 2) })
+    await b.locator('.lf-cinema').hover({position:{x:12,y:12}})
+    await b.getByRole('button', { name: 'Go to time' }).click({ timeout: 5000 })
+    await b.getByRole('textbox', { name: 'Go to time' }).fill('0:50')
+    await b.getByRole('button', { name: 'Seek', exact: true }).click()
     await b.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem('xt_prefs') || '{}')).some(p => p.progVod?.['42']?.position > 40))
     await a.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem('xt_prefs') || '{}')).some(p => p.progVod?.['42']?.position > 40), null, { timeout: 15000 })
     await b.evaluate(() => document.querySelectorAll('video').forEach(v => v.pause()))
   }
+  await b.goto(base + '/')
+  await b.getByRole('link', { name: 'Switch profile' }).click()
+  await b.getByRole('button', { name: 'Household', exact: true }).waitFor()
+  await b.screenshot({ path: resolve(projectRoot, 'artifacts/home-smoke/viewers.png') })
+  await b.getByLabel('New profile').fill('Alex')
+  await b.getByRole('button', { name: 'Create profile' }).click()
+  await b.waitForURL(base + '/')
+  const viewer = app.store.viewers().find(v => v.name === 'Alex')
+  assert.ok(viewer)
+  await b.goto(base + '/movies/')
+  await b.getByText('Home sync test movie', { exact: true }).first().waitFor()
+  assert.deepEqual(app.store.snapshot(0,viewer.id).rows.map(r => r.key), [sourceRow])
+  if (media) {
+    const householdPosition = app.store.snapshot().rows.find(r => r.key === progressRow).value.position
+    await b.getByText('Home sync test movie', { exact:true }).first().click()
+    await b.getByText('A local fixture for testing household playback.', { exact: true }).waitFor()
+    await b.locator('#movie-detail-play').click()
+    await b.waitForFunction(() => Array.from(document.querySelectorAll('video')).some(v => v.currentTime > 0 && !v.paused))
+    await b.locator('.lf-cinema').hover({position:{x:12,y:12}})
+    await b.getByRole('button', { name:'Go to time' }).click()
+    await b.getByRole('textbox', { name:'Go to time' }).fill('1:16')
+    await b.getByRole('button', { name:'Seek',exact:true }).click()
+    await b.locator('.lf-cinema').screenshot({ path: resolve(projectRoot, 'artifacts/home-smoke/player.png') })
+    await b.waitForFunction(id => Object.values(JSON.parse(localStorage.getItem('xt_prefs.' + window.__LANTERNFIN_HOME_ID__ + '.' + id) || '{}')).some(p => p.progVod?.['42']?.position >= 75),viewer.id)
+    for (let i = 0; i < 30 && !app.store.snapshot(0,viewer.id).rows.some(r => r.key === progressRow && r.value.position >= 75); i++) await new Promise(done => setTimeout(done,250))
+    assert.ok(app.store.snapshot(0,viewer.id).rows.find(r => r.key === progressRow)?.value.position >= 75)
+    assert.equal(app.store.snapshot().rows.find(r => r.key === progressRow).value.position,householdPosition)
+  }
+  await b.goto(base + '/viewers/')
+  assert.equal(await b.getByRole('button', { name: 'Alex', exact: true }).getAttribute('aria-current'),'true')
+  await b.getByRole('button', { name: 'Household', exact: true }).click()
+  await b.waitForURL(base + '/')
   assert.deepEqual(errors, [])
   console.log('PASS: two paired browsers, shared accounts, live progress sync, settings UI, responsive library' + (media ? ', media playback, seeking and progress round trip.' : '.'))
 } finally {

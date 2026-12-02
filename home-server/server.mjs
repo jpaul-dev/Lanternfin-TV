@@ -9,6 +9,7 @@ import { createSocket } from 'node:dgram'
 import { HomeStore } from './store.mjs'
 import { mediaRequest, relay } from './relay.mjs'
 import { Compatibility } from './compatibility.mjs'
+import { MediaTickets } from './media-tickets.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const projectRoot = resolve(here, '..')
@@ -39,6 +40,12 @@ async function body(req) {
 }
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.txt': 'text/plain' }
 export async function startServer(options = {}) {
+  const configuredOrigin = options.accessOrigin ?? process.env.LANTERNFIN_HOME_ACCESS_ORIGIN
+  let accessOrigin
+  if (configuredOrigin) {
+    accessOrigin = new URL(configuredOrigin)
+    if (accessOrigin.protocol !== 'https:' || accessOrigin.origin !== configuredOrigin) throw new Error('Use the exact HTTPS origin for LANTERNFIN_HOME_ACCESS_ORIGIN, with no path or trailing slash.')
+  }
   const dataDir = options.dataDir || defaultData(), webRoot = options.webRoot || resolve(projectRoot, 'dist/home')
   await mkdir(dataDir, { recursive: true, mode: 0o700 })
   const lockFile = resolve(dataDir, 'server.lock')
@@ -56,6 +63,7 @@ export async function startServer(options = {}) {
     await lock.writeFile(JSON.stringify({ pid: process.pid }))
   }
   const store = new HomeStore(resolve(dataDir, 'home.sqlite'))
+  const mediaTickets = new MediaTickets(token => store.authorize(token))
   const addresses = await advertisedAddresses()
   const control = randomBytes(32).toString('hex'), instance = randomBytes(12).toString('hex')
   let hostname = 'lanternfin.local', discovery = 'Starting', responder, closing = false
@@ -86,17 +94,22 @@ export async function startServer(options = {}) {
       if (!localClient(req.socket.remoteAddress)) return json(res, { error: 'Home network access only.' }, 403)
       const port = server.address().port
       const host = new URL(`http://${req.headers.host || ''}`)
-      if (!['localhost', '127.0.0.1', hostname, ...localAddresses()].includes(host.hostname) || Number(host.port || 80) !== port) return json(res, { error: 'Unknown home address.' }, 403)
+      const localHost = ['localhost', '127.0.0.1', hostname, ...localAddresses()].includes(host.hostname) && Number(host.port || 80) === port
+      const loopback = /^127\./.test(req.socket.remoteAddress.replace(/^::ffff:/, ''))
+      const tunnel = accessOrigin && loopback && host.host === accessOrigin.host
+      if (!localHost && !tunnel) return json(res, { error: 'Unknown home address.' }, 403)
       const origin = req.headers.origin
-      const sameOrigin = !origin || origin === host.origin
+      const sameOrigin = !origin || origin === (tunnel ? accessOrigin.origin : host.origin)
       const appOrigin = ['null', 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost', 'file://io.github.jpauldev.lanternfin-webos', 'file://io.github.jpauldev.lanternfin'].includes(origin)
       if (!sameOrigin && !appOrigin) return json(res, { error: 'Origin not allowed.' }, 403)
       if (appOrigin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Lanternfin-Home'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS') }
       if (req.method === 'OPTIONS') { res.writeHead(204); return res.end() }
       const url = new URL(req.url, host)
+      const blocked = ['127.0.0.1', ...localAddresses()].map(ip => `${ip}:${port}`)
+      if (url.pathname.startsWith('/_home/play/')) return await mediaTickets.serve(req, res, url.pathname, blocked)
       if (await compatibility.route(req, res, url.pathname)) return
       if (url.pathname === '/_home/control' && req.method === 'POST') {
-        if (!/^127\./.test(req.socket.remoteAddress.replace(/^::ffff:/, '')) || !sameSecret(req.headers['x-home-control'], control)) return json(res, { error: 'Not authorized.' }, 401)
+        if (!loopback || tunnel || !sameSecret(req.headers['x-home-control'], control)) return json(res, { error: 'Not authorized.' }, 401)
         const data = await body(req)
         if (data.action === 'stop') { json(res, { stopped: true }); setTimeout(() => void close(), 50); return }
         if (data.action === 'code') { return json(res, { ...runtime(), control: undefined, code: store.renewCode(), codeExpires: store.codeExpires }) }
@@ -105,7 +118,7 @@ export async function startServer(options = {}) {
       if (req.method === 'POST' && req.headers['x-lanternfin-home'] !== '1') return json(res, { error: 'Missing application header.' }, 403)
       if (url.pathname === '/_home/pair' && req.method === 'POST') {
         const data = await body(req), session = store.pair(data.code, data.name, req.socket.remoteAddress)
-        if (sameOrigin && !data.native) { res.setHeader('Set-Cookie', `lf_home=${session.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`); delete session.token }
+        if (sameOrigin && !data.native) { res.setHeader('Set-Cookie', `lf_home=${session.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${tunnel ? '; Secure' : ''}`); delete session.token }
         return json(res, session)
       }
       const cookie = sameOrigin ? /(?:^|;\s*)lf_home=([A-Za-z0-9_-]+)/.exec(req.headers.cookie || '')?.[1] : undefined
@@ -117,12 +130,22 @@ export async function startServer(options = {}) {
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         return res.end(await readFile(resolve(here, 'login.html')))
       }
+      if (url.pathname === '/_home/viewers') {
+        if (req.method === 'GET') return json(res, { viewers: store.viewers() })
+        if (req.method === 'POST') {
+          const { name } = await body(req)
+          try { return json(res, store.createViewer(name), 201) }
+          catch (error) { return json(res, { error: error.message }, 400) }
+        }
+        return json(res, { error: 'Method not allowed.' }, 405)
+      }
+      const viewer = req.headers['x-lanternfin-viewer'] ?? 'household'
       if (url.pathname === '/_home/state' && req.method === 'GET') {
         const since = Number(url.searchParams.get('since') || 0)
         if (!Number.isSafeInteger(since) || since < 0) throw new Error('Invalid sync cursor.')
-        return json(res, store.snapshot(since))
+        return json(res, store.snapshot(since, viewer))
       }
-      if (url.pathname === '/_home/sync' && req.method === 'POST') { const data = await body(req); return json(res, store.sync(data.changes, data.since)) }
+      if (url.pathname === '/_home/sync' && req.method === 'POST') { const data = await body(req); return json(res, store.sync(data.changes, data.since, viewer)) }
       if (url.pathname === '/_home/devices' && req.method === 'GET') return json(res, { devices: store.devices(), current: device.id })
       if (url.pathname === '/_home/revoke' && req.method === 'POST') { store.revoke((await body(req)).id); return json(res, { ok: true }) }
       if (url.pathname === '/_home/logout' && req.method === 'POST') { store.revoke(device.id); res.setHeader('Set-Cookie', 'lf_home=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); return json(res, { ok: true }) }
@@ -133,7 +156,11 @@ export async function startServer(options = {}) {
         try { return json(res, await compatibility.command(compat[1], compat[2], get ? undefined : await body(req), device, token)) }
         catch (error) { return json(res, { error: error.public ? error.message : 'Home compatibility request could not be completed.' }, 400) }
       }
-      const blocked = ['127.0.0.1', ...localAddresses()].map(ip => `${ip}:${port}`)
+      if (url.pathname === '/_home/media-ticket' && req.method === 'POST') {
+        const data = await body(req)
+        if (typeof data.release === 'string') { mediaTickets.release(data.release, token); return json(res, { ok: true }) }
+        return json(res, mediaTickets.issue(data.path, token))
+      }
       if (url.pathname === '/_home/fetch' && req.method === 'POST') {
         const data = await body(req)
         if (!['GET', 'HEAD', 'POST'].includes(data.method || 'GET') || data.body && (typeof data.body !== 'string' || data.body.length > 1024 * 1024)) throw new Error('Unsupported provider request.')
@@ -156,7 +183,7 @@ export async function startServer(options = {}) {
       if (req.method === 'HEAD') return res.end()
       if (file.endsWith('.html')) {
         const html = await readFile(file, 'utf8')
-        return res.end(html.replace('<head>', '<head><script>window.__LANTERNFIN_HOME__=true;</script>'))
+        return res.end(html.replace('<head>', `<head><script>window.__LANTERNFIN_HOME__=true;window.__LANTERNFIN_HOME_ID__=${JSON.stringify(store.id)};</script>`))
       }
       createReadStream(file).on('error', () => res.destroy()).pipe(res)
     } catch (e) {

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { HomeStore } from './store.mjs'
 import { sourceKey } from '../shared/home-protocol.mjs'
-import { startServer } from './server.mjs'
+import { startServer, localAddresses } from './server.mjs'
 import { mediaPath, mediaTarget, mediaRequest, rewriteHls, rewriteDash, safeTargetAddress } from './relay.mjs'
 
 const source = { type: 'xtream', title: 'Fixture library', serverUrl: 'https://provider.example', username: 'fixture', password: 'fixture-password' }
@@ -45,6 +45,47 @@ test('database and paired device survive restart; revoked token stops working', 
     store.revoke(session.id); assert.equal(store.authorize(session.token), undefined)
     store.close()
   } finally { await rm(directory, { recursive: true }) }
+})
+test('profiles preserve legacy watch progress and share providers across independent updates, deletion and restart', async () => {
+  const dir = await mkdtemp(resolve(tmpdir(), 'lf-viewers-'))
+  let store = new HomeStore(resolve(dir,'library.sqlite'))
+  try {
+    store.sync([op(sourceRow, source, 0, 'provider'), op(movieRow, progress(120), 0, 'first-view')])
+    const alex = store.createViewer(' Alex ').id
+    assert.throws(() => store.createViewer('alex'), /exists/)
+    assert.throws(() => store.sync([],0,'unknown'), /viewer/i)
+    assert.deepEqual(store.snapshot(0,alex).rows.map(r => r.key), [sourceRow])
+    const alexWrite = store.sync([op(movieRow, progress(22), 0, 'first-view')],0,alex)
+    assert.equal(alexWrite.rows.find(r => r.key === movieRow).value.position,22)
+    store.close()
+    store = new HomeStore(resolve(dir,'library.sqlite'))
+    assert.equal(store.viewers().find(v => v.id === alex).name,'Alex')
+    const stale = store.sync([op(movieRow, progress(5), 0, 'stale')],0,alex)
+    assert.equal(stale.conflicts.length,1)
+    store.sync([op(movieRow, null, alexWrite.version, 'removed')],0,alex)
+    assert.equal(store.snapshot(0,alex).rows.find(r => r.key === movieRow).value,null)
+    assert.equal(store.snapshot().rows.find(r => r.key === movieRow).value.position,120)
+    assert.equal(store.snapshot().rows.some(r => r.key.startsWith('viewer/')),false)
+  } finally { store.close(); await rm(dir,{recursive:true}) }
+})
+test('optional loopback tunnel accepts its configured HTTPS origin and still requires pairing', async () => {
+  const directory = await mkdtemp(resolve(tmpdir(), 'lf-access-origin-'))
+  const app = await startServer({ dataDir: directory, port: 0, runtime: false, mdns: false, accessOrigin: 'https://watch.example' })
+  const base = 'http://127.0.0.1:' + app.server.address().port
+  const request = (path, method, headers, data) => new Promise((done,reject) => {
+    const req = http.request(base + path,{method,headers:{ Host:'watch.example', Origin:'https://watch.example','X-Lanternfin-Home':'1', ...headers }}, res => {
+      res.resume(); done({status:res.statusCode, cookie:res.headers['set-cookie']?.[0]})
+    })
+    req.on('error',reject); req.end(data && JSON.stringify(data))
+  })
+  try {
+    assert.equal((await request('/_home/state','GET')).status,401)
+    assert.equal((await request('/_home/pair','POST',{Origin:'https://unrelated.example'},{code:app.store.code})).status,403)
+    const session = await request('/_home/pair','POST',{}, {code:app.store.code})
+    assert.match(session.cookie,/Secure/)
+    assert.equal((await request('/_home/viewers','GET',{Cookie:session.cookie.split(';')[0]})).status,200)
+    assert.equal((await request('/_home/control','POST',{'X-Home-Control':app.runtime().control},{action:'code'})).status,401)
+  } finally { await app.close(); await rm(directory,{recursive:true}) }
 })
 test('pairing limits guesses and expires codes', () => {
   const store = new HomeStore(':memory:')
@@ -101,4 +142,40 @@ test('manifest relay preserves nested HLS and DASH segment addressing', () => {
   assert.equal(mediaRequest(mediaPath('https://provider.example/video/part.ts', context)).headers.authorization, 'Basic fixture')
   assert.equal(mediaRequest(mediaPath('https://cdn.example/part.ts', context)).headers.authorization, undefined)
   assert.equal(mediaRequest(mediaPath('https://cdn.example/part.ts', context)).headers['user-agent'], 'Fixture player')
+})
+test('native playback can fetch only issued HLS children and loses access on revoke or release', async context => {
+  const address = localAddresses()[0]
+  if (!address) return context.skip('Needs a LAN fixture provider')
+  const provider = http.createServer((req,res) => {
+    if (req.url === '/main.m3u8') {
+      assert.equal(req.headers.range,undefined)
+      res.setHeader('Content-Type','application/vnd.apple.mpegurl')
+      res.end('#EXTM3U\n#EXTINF:2,\nclip.ts\n')
+    } else { res.setHeader('Content-Type','video/mp2t'); res.end('segment') }
+  })
+  await new Promise(done => provider.listen(0,address,done))
+  const dir = await mkdtemp(resolve(tmpdir(),'lf-ticket-'))
+  const home = await startServer({ dataDir:dir,port:0,runtime:false,mdns:false })
+  const base = 'http://127.0.0.1:' + home.server.address().port
+  const owner = home.store.pair(home.store.code,'TV','a')
+  const other = home.store.pair(home.store.code,'Phone','b')
+  const post = (data,token) => fetch(base+'/_home/media-ticket',{method:'POST',headers:{'X-Lanternfin-Home':'1','Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(data)})
+  const data = {path:mediaPath(`http://${address}:${provider.address().port}/main.m3u8`)}
+  try {
+    assert.equal((await post(data)).status,401)
+    const grant = await (await post(data,owner.token)).json()
+    const manifest = await (await fetch(base+grant.url,{headers:{Range:'bytes=0-'}})).text()
+    assert.match(manifest, /#EXTM3U/)
+    const child = manifest.trim().split('\n').at(-1)
+    assert.match(child,/^\/_home\/play\//)
+    assert.equal(await (await fetch(base+child)).text(),'segment')
+    await post({release:grant.id},other.token)
+    assert.equal((await fetch(base+child)).status,200)
+    assert.equal((await fetch(base+child.replace(/\/[a-f0-9]{32}\./,'/'+ '0'.repeat(32)+'.'))).status,403)
+    await post({release:grant.id},owner.token)
+    assert.equal((await fetch(base+child)).status,403)
+    const next = await (await post(data,owner.token)).json()
+    home.store.revoke(owner.id)
+    assert.equal((await fetch(base+next.url)).status,403)
+  } finally { await home.close(); provider.closeAllConnections(); await new Promise(done=>provider.close(done)); await rm(dir,{recursive:true}) }
 })

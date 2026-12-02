@@ -1,0 +1,82 @@
+import '../../styles/home-player.css'
+
+function clock(seconds: number): string {
+  const value = Math.max(0, Math.floor(seconds || 0))
+  const hours = Math.floor(value / 3600)
+  const minutes = String(Math.floor(value / 60) % 60)
+  return (hours ? hours + ':' + minutes.padStart(2, '0') : minutes) + ':' + String(value % 60).padStart(2, '0')
+}
+
+function parseTime(value: string): number | undefined {
+  const parts = value.trim().split(':')
+  if (parts.length > 3 || !parts.every((part, index) => index === 0 ? /^\d{1,6}$/.test(part) : /^[0-5]\d$/.test(part))) return
+  return parts.reduce((seconds, part) => seconds * 60 + Number(part), 0)
+}
+
+/** A touch and keyboard transport inside Artplayer's fullscreen surface.
+ * Artplayer still owns its audio, caption, picture-in-picture and fullscreen menus. */
+export function homePlayerControls(root: HTMLElement, video: HTMLVideoElement, isLive: () => boolean) {
+  const bottom = root.querySelector<HTMLElement>('.art-bottom')
+  if (!bottom) return
+  root.classList.add('lf-cinema')
+  const panel = document.createElement('div')
+  panel.className = 'lf-transport'
+  panel.innerHTML = `<div class="lf-time-row"><span data-elapsed>0:00</span><input type="range" step="1" value="0" aria-label="Playback position"><span data-duration>0:00</span></div>
+    <div class="lf-actions"><button type="button" data-play aria-label="Play">▶</button><button type="button" data-back aria-label="Back 10 seconds">−10s</button><button type="button" data-forward aria-label="Forward 30 seconds">+30s</button><button type="button" data-jump>Go to time</button><span data-live hidden>Live</span></div>`
+  bottom.prepend(panel)
+  const slider = panel.querySelector('input')!
+  const text = (selector: string) => panel.querySelector<HTMLElement>(selector)!
+  const play = text('[data-play]')
+  const dialog = document.createElement('dialog')
+  dialog.className = 'lf-time-dialog'
+  dialog.setAttribute('aria-label','Go to playback time')
+  dialog.innerHTML = `<form><label>Go to time<input placeholder="12:34" aria-describedby="lf-time-help" autocomplete="off" required></label><p id="lf-time-help">Enter seconds, minutes:seconds, or hours:minutes:seconds.</p>
+    <div><button type="button">Cancel</button><button type="submit">Seek</button></div></form>`
+  root.append(dialog)
+  const field = dialog.querySelector('input')!
+  function seek(target: number) {
+    if (isLive() || !Number.isFinite(video.duration)) return
+    video.currentTime = Math.min(video.duration, Math.max(0, target))
+  }
+  let dragging = false
+  function render() {
+    const live = isLive(), finite = !live && Number.isFinite(video.duration) && video.duration > 0
+    panel.dataset.live = String(live)
+    text('[data-live]').hidden = !live
+    play.textContent = video.paused ? '▶' : 'Ⅱ'
+    play.setAttribute('aria-label', video.paused ? 'Play' : 'Pause')
+    for (const button of panel.querySelectorAll<HTMLButtonElement>('button:not([data-play])')) button.disabled = !finite
+    slider.disabled = !finite
+    slider.max = String(finite ? Math.floor(video.duration) : 0)
+    if (!dragging) slider.value = String(video.currentTime || 0)
+    text('[data-elapsed]').textContent = clock(Number(slider.value))
+    text('[data-duration]').textContent = finite ? clock(video.duration) : '–:––'
+    slider.setAttribute('aria-valuetext', text('[data-elapsed]').textContent!)
+    slider.style.setProperty('--watched', (finite ? 100 * Number(slider.value) / video.duration : 0) + '%')
+  }
+  play.onclick = () => { if (video.paused) void video.play().catch(() => {}); else video.pause() }
+  text('[data-back]').onclick = () => seek(video.currentTime - 10)
+  text('[data-forward]').onclick = () => seek(video.currentTime + 30)
+  text('[data-jump]').onclick = () => { field.setCustomValidity(''); field.value = clock(video.currentTime); dialog.showModal(); field.select() }
+  dialog.querySelector('button')!.onclick = () => dialog.close()
+  field.oninput = () => field.setCustomValidity('')
+  dialog.querySelector('form')!.onsubmit = event => {
+    event.preventDefault()
+    const position = parseTime(field.value)
+    if (position === undefined || position > video.duration) { field.setCustomValidity('Enter a time from 0:00 to ' + clock(video.duration) + '.'); field.reportValidity(); return }
+    seek(position); dialog.close()
+  }
+  dialog.onkeydown = event => event.stopPropagation()
+  panel.onkeydown = event => event.stopPropagation()
+  slider.oninput = () => { dragging = true; render() }
+  slider.onchange = () => { const position = Number(slider.value); dragging = false; seek(position); render() }
+  slider.onblur = slider.onpointercancel = () => { dragging = false; render() }
+  const events = ['timeupdate','durationchange','emptied','playing','pause','loadedmetadata']
+  for (const event of events) video.addEventListener(event, render)
+  render()
+  return () => {
+    for (const event of events) video.removeEventListener(event, render)
+    if (dialog.open) dialog.close()
+    dialog.remove(); panel.remove(); root.classList.remove('lf-cinema')
+  }
+}

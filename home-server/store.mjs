@@ -9,6 +9,8 @@ export class HomeStore {
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS records (key TEXT PRIMARY KEY, value TEXT NOT NULL, version INTEGER NOT NULL, changed INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS viewers (id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE);
+      INSERT OR IGNORE INTO viewers VALUES ('household','Household');
       CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);`)
     if (!this.db.prepare('SELECT value FROM metadata WHERE key=?').get('id')) this.db.prepare('INSERT INTO metadata VALUES (?,?)').run('id', randomBytes(16).toString('hex'))
@@ -34,11 +36,28 @@ export class HomeStore {
   authorize(token) { return typeof token === 'string' && token.length <= 100 ? this.db.prepare('SELECT id, name FROM devices WHERE hash=?').get(digest(token)) : undefined }
   devices() { return this.db.prepare('SELECT id,name,created FROM devices ORDER BY created').all() }
   revoke(id) { this.db.prepare('DELETE FROM devices WHERE id=?').run(id) }
-  snapshot(since = 0) {
-    const version = this.db.prepare('SELECT COALESCE(MAX(version),0) AS version FROM records').get().version
-    return { homeId: this.id, version, rows: this.db.prepare('SELECT * FROM records WHERE version > ? ORDER BY version').all(since).map(r => ({ ...r, value: JSON.parse(r.value) })) }
+  viewers() { return this.db.prepare('SELECT id,name FROM viewers ORDER BY rowid').all() }
+  createViewer(name) {
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 40 || /[\x00-\x1f]/.test(name)) throw new Error('Choose a name between 1 and 40 characters.')
+    if (this.viewers().length >= 32) throw new Error('This home has reached its 32-profile limit.')
+    if (this.db.prepare('SELECT id FROM viewers WHERE name=?').get(name.trim())) throw new Error('A profile with that name already exists.')
+    const viewer = { id: randomBytes(12).toString('hex'), name: name.trim() }
+    this.db.prepare('INSERT INTO viewers VALUES (?,?)').run(viewer.id, viewer.name)
+    return viewer
   }
-  sync(changes, since = 0) {
+  viewerPrefix(viewer) {
+    if (viewer === 'household') return ''
+    if (typeof viewer !== 'string' || !this.db.prepare('SELECT id FROM viewers WHERE id=?').get(viewer)) throw new Error('Unknown viewer.')
+    return `viewer/${viewer}/`
+  }
+  snapshot(since = 0, viewer = 'household') {
+    const prefix = this.viewerPrefix(viewer)
+    const version = this.db.prepare('SELECT COALESCE(MAX(version),0) AS version FROM records').get().version
+    const rows = this.db.prepare("SELECT * FROM records WHERE version > ? AND (key GLOB 'source/*' OR key GLOB ?) ORDER BY version").all(since, prefix + 'progress/*')
+    return { homeId: this.id, version, rows: rows.map(r => ({ ...r, key: prefix && r.key.startsWith(prefix) ? r.key.slice(prefix.length) : r.key, value: JSON.parse(r.value) })) }
+  }
+  sync(changes, since = 0, viewer = 'household') {
+    const prefix = this.viewerPrefix(viewer)
     if (!Array.isArray(changes) || changes.length > 250 || !Number.isSafeInteger(since) || since < 0) throw new Error('Invalid sync batch.')
     const items = changes.map(c => {
       if (!c || !Number.isSafeInteger(c.base) || c.base < 0 || typeof c.op !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(c.op)) throw new Error('Invalid sync operation.')
@@ -49,22 +68,25 @@ export class HomeStore {
     this.db.exec('BEGIN IMMEDIATE')
     try {
       for (const c of items) {
-        if (this.db.prepare('SELECT id FROM operations WHERE id=?').get(c.op)) { accepted.push(c.op); continue }
-        const old = this.db.prepare('SELECT * FROM records WHERE key=?').get(c.key)
+        const isProgress = c.key.startsWith('progress/')
+        const key = isProgress ? prefix + c.key : c.key
+        const opKey = isProgress ? prefix + c.op : c.op
+        if (this.db.prepare('SELECT id FROM operations WHERE id=?').get(opKey)) { accepted.push(c.op); continue }
+        const old = this.db.prepare('SELECT * FROM records WHERE key=?').get(key)
         if ((old?.version || 0) !== c.base) { conflicts.push(c.op); continue }
         if (!old && this.db.prepare('SELECT COUNT(*) AS n FROM records').get().n >= 20000) throw new Error('Home library storage limit reached.')
         if (c.key.startsWith('progress/') && c.value !== null) {
           const parent = this.db.prepare('SELECT value FROM records WHERE key=?').get(`source/${c.key.split('/')[1]}`)
           if (!parent || parent.value === 'null') { conflicts.push(c.op); continue }
         }
-        this.db.prepare('INSERT OR REPLACE INTO records VALUES (?,?,?,?)').run(c.key, JSON.stringify(c.value), ++version, Date.now())
-        this.db.prepare('INSERT INTO operations VALUES (?,?)').run(c.op, Date.now())
+        this.db.prepare('INSERT OR REPLACE INTO records VALUES (?,?,?,?)').run(key, JSON.stringify(c.value), ++version, Date.now())
+        this.db.prepare('INSERT INTO operations VALUES (?,?)').run(opKey, Date.now())
         accepted.push(c.op)
       }
       this.db.prepare('DELETE FROM operations WHERE created < ?').run(Date.now() - 30 * 86400000)
       this.db.exec('COMMIT')
     } catch (e) { this.db.exec('ROLLBACK'); throw e }
-    return { ...this.snapshot(since), accepted, conflicts }
+    return { ...this.snapshot(since, viewer), accepted, conflicts }
   }
   close() { this.db.close() }
 }

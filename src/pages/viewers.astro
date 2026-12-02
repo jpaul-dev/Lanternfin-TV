@@ -1,0 +1,70 @@
+---
+import '../styles/global.css'
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Who's watching? | Lanternfin Home</title>
+  </head>
+  <body class="viewer-page">
+    <main>
+      <a href="/" class="brand">Lanternfin <span>Home</span></a>
+      <h1>Who’s watching?</h1>
+      <div id="viewer-list" aria-label="Viewer profiles"></div>
+      <form id="new-viewer">
+        <label for="viewer-name">New profile</label>
+        <div class="fields"><input id="viewer-name" maxlength="40" placeholder="Name" required /><button>Create profile</button></div>
+      </form>
+      <p role="status" id="viewer-status"></p>
+    </main>
+  </body>
+</html>
+<script>
+  import { homeHosted, homeRequest } from '../scripts/lib/home-client'
+  import { activeViewer, selectViewer } from '../scripts/lib/home-viewer'
+  const list = document.getElementById('viewer-list')!
+  const status = document.getElementById('viewer-status')!
+  const form = document.querySelector<HTMLFormElement>('#new-viewer')!
+  async function load() {
+    if (!homeHosted()) { location.replace('/'); return }
+    const { viewers } = await homeRequest('viewers')
+    for (const viewer of viewers) {
+      const button = document.createElement('button')
+      const avatar = document.createElement('span')
+      avatar.className = 'avatar'
+      avatar.setAttribute('aria-hidden','true')
+      avatar.style.setProperty('--hue', String(viewer.id === 'household' ? 174 : parseInt(viewer.id.slice(0,4),16) % 360))
+      avatar.textContent = Array.from(viewer.name.trim().split(/\s+/).slice(0,2), (s: string) => Array.from(s)[0]).join('').toLocaleUpperCase()
+      const name = document.createElement('span')
+      name.textContent = viewer.name
+      button.append(avatar, name)
+      if (viewer.id === activeViewer) button.setAttribute('aria-current','true')
+      button.onclick = () => selectViewer(viewer.id)
+      list.append(button)
+    }
+  }
+  void load().catch(() => { status.textContent = 'Could not load profiles. Refresh to reconnect to Home.' })
+  form.onsubmit = async event => {
+    event.preventDefault()
+    const button = form.querySelector('button')!
+    if (button.disabled) return
+    button.disabled = true
+    try { const viewer = await homeRequest('viewers', { name: form.querySelector('input')!.value }); selectViewer(viewer.id) }
+    catch (error) { status.textContent = error instanceof Error ? error.message : 'Could not create profile.'; button.disabled = false }
+  }
+</script>
+<style is:global>
+  .viewer-page{min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0,#263950 0,transparent 65%),#101421;color:#f3f5fe;font-family:system-ui,sans-serif}
+  .viewer-page main{width:min(92vw,800px);padding:48px 16px;text-align:center}
+  .viewer-page .brand{font-weight:650;letter-spacing:-.035em;font-size:21px}.viewer-page .brand span{color:#96dfd5}
+  .viewer-page h1{font-size:clamp(32px,6vw,56px);font-weight:600;letter-spacing:-.05em;margin:28px 0}
+  #viewer-list{display:flex;flex-wrap:wrap;gap:18px;justify-content:center}
+  #viewer-list button{display:grid;align-content:start;justify-items:center;gap:10px;width:115px;font-weight:550;overflow-wrap:anywhere}
+  #viewer-list .avatar{display:grid;place-items:center;width:84px;height:84px;border-radius:24px;font-size:30px;color:white;background:linear-gradient(145deg,hsl(var(--hue) 42% 42%),hsl(var(--hue) 40% 23%))}
+  #viewer-list button:is(:hover,:focus-visible) .avatar{outline:3px solid white;outline-offset:4px}
+  #new-viewer{margin:40px auto 0;max-width:350px;text-align:left}#new-viewer label{font-size:14px;color:#c7d0df}#new-viewer .fields{display:flex;gap:8px;margin-top:6px}
+  #new-viewer input,#new-viewer button{border-radius:10px;padding:10px 12px}#new-viewer input{min-width:0;flex:1;border:1px solid #617184;background:#192435;color:white}
+  #new-viewer button{font-weight:600;background:#a1e3d9;color:#102521}.viewer-page button{cursor:pointer}#viewer-status{margin-top:16px;color:#ffcfad}
+</style>

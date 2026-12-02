@@ -2,6 +2,7 @@
 // preferences (hidden categories, sort order), persisted alongside creds.
 import { Store } from "@tauri-apps/plugin-store"
 import { homeReady, homeEnabled } from "./home-client"
+import { viewerStorageKey } from "./home-viewer"
 import { mergeHomeProgress, shareProgress } from "./home-library"
 import { getProgressRetentionDays } from "@/scripts/lib/app-settings.js"
 import { normalizeVideoScale, VIDEO_SCALE_MODES } from "@/scripts/lib/video-scale.ts"
@@ -17,7 +18,7 @@ const isTauri =
   typeof window !== "undefined" &&
   (!!window.__TAURI_INTERNALS__ || !!window.__TAURI__)
 
-const STORAGE_KEY = "xt_prefs"
+const STORAGE_KEY = viewerStorageKey("xt_prefs")
 const VALID_CATEGORY_SORTS = new Set(["default", "az", "za"])
 const LANG_FILTER_PATTERN = /^[A-Z0-9+]{0,8}$/
 const RECENT_CAP = 30
@@ -133,7 +134,7 @@ async function writeRaw(data) {
   const json = JSON.stringify(data)
   try {
     localStorage.setItem(STORAGE_KEY, json)
-    if (json.length <= COOKIE_MIRROR_MAX_BYTES) setCookie(STORAGE_KEY, json)
+    if (STORAGE_KEY === 'xt_prefs' && json.length <= COOKIE_MIRROR_MAX_BYTES) setCookie(STORAGE_KEY, json)
   } catch (writeError) {
     log.error("[xt:prefs] localStorage/cookie write failed:", writeError)
     // Drop any stale copy so readRaw falls through to the plugin store below

@@ -55,8 +55,8 @@ async function boundedText(stream) {
   for await (const chunk of stream) { bytes += chunk.length; if (bytes > 4 * 1024 * 1024) { stream.destroy(); throw new Error('Manifest is too large.'); } chunks.push(chunk) }
   return Buffer.concat(chunks).toString('utf8')
 }
-export function rewriteHls(text, base, context) {
-  const address = value => { if (/^(data:|skd:)/i.test(value)) return value; return mediaPath(new URL(value, base).href, context) }
+export function rewriteHls(text, base, context, childPath = raw => mediaPath(raw, context)) {
+  const address = value => { if (/^(data:|skd:)/i.test(value)) return value; return childPath(new URL(value, base).href) }
   return text.replace(/^\uFEFF/, '').split(/\r?\n/).map(line => {
     if (!line.trim()) return line
     if (!line.startsWith('#')) return address(line.trim())
@@ -89,7 +89,7 @@ export function rewriteDash(text, base, context) {
   visit(doc.documentElement, base)
   return new XMLSerializer().serializeToString(doc)
 }
-export async function relay(req, res, target, init, media, blocked, context) {
+export async function relay(req, res, target, init, media, blocked, context, childPath) {
   const abort = new AbortController()
   res.on('close', () => abort.abort())
   const { response, url } = await upstream(target, { ...init, signal: abort.signal }, 0, blocked)
@@ -108,7 +108,7 @@ export async function relay(req, res, target, init, media, blocked, context) {
     if (decoder) response.on('error', error => decoder.destroy(error))
     let text
     try { text = await boundedText(decoder ? response.pipe(decoder) : response) } finally { response.destroy() }
-    res.end(hls ? rewriteHls(text, url, context) : rewriteDash(text, url, context))
+    res.end(hls ? rewriteHls(text, url, context, childPath) : rewriteDash(text, url, context))
   } else {
     if (response.headers['content-encoding']) res.setHeader('Content-Encoding', response.headers['content-encoding'])
     if (response.headers['content-length']) res.setHeader('Content-Length', response.headers['content-length'])

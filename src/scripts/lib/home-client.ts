@@ -1,10 +1,11 @@
 import { validateHomeRow } from '../../../shared/home-protocol.mjs'
+import { activeViewer, viewerStorageKey } from './home-viewer'
 
 export type HomeRow = { key: string; value: any; version: number; changed: number }
 type Change = { key: string; value: any; base: number; op: string }
 type Connection = { url: string; token: string; homeId: string }
 type Saved = { homeId: string; version: number; rows: HomeRow[]; pending: Change[] }
-const CONFIG = 'lf_home_connection_v1', CACHE = 'lf_home_cache_v1'
+const CONFIG = 'lf_home_connection_v1', CACHE = viewerStorageKey('lf_home_cache_v1')
 let ready: Promise<void> | undefined, flight: Promise<void> | undefined, timer: ReturnType<typeof setInterval> | undefined
 let version = 0, homeId = '', status = 'Not connected', conflicts = 0
 const rows = new Map<string, HomeRow>(), pending = new Map<string, Change>()
@@ -50,6 +51,7 @@ export async function homeRequest(path: string, data?: unknown, connection = hom
   const base = homeHosted() ? location.origin : connection?.url
   if (!base) throw new Error('Connect to Lanternfin Home first.')
   const headers: Record<string, string> = { 'X-Lanternfin-Home': '1' }
+  if (homeHosted() && activeViewer !== 'household') headers['X-Lanternfin-Viewer'] = activeViewer
   if (!homeHosted() && connection?.token) headers.Authorization = `Bearer ${connection.token}`
   if (data !== undefined) headers['Content-Type'] = 'application/json'
   const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 8000)

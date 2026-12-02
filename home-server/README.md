@@ -20,7 +20,11 @@ Every connected device keeps its selected source and interface preferences. Prog
 
 Use **Sync now** to check the connection. **Disconnect this device** retains its local library and stops sharing. **Forget** revokes a paired device's future server access; it cannot erase accounts already downloaded onto that device. Pair again to reconnect it.
 
-Offline changes are queued on the device. The server merges records per title. If another device changed the same title after the offline device last synced, the newer shared record is kept and the status reports the conflict. Deliberate removal of a resume point is synchronized as a deletion. This release shares one household history; it does not provide separate viewer profiles. Favorites, watchlists, downloaded media, local playlist files and device-specific settings are not synchronized. M3U sources are shared, but M3U progress is not mapped across the different app catalogs.
+After pairing a browser, choose a viewer on **Who’s watching?** Use **Switch profile** on Home to add or switch viewers. Provider accounts are shared. Xtream movie and episode progress syncs between browsers using the same viewer. Favorites, watchlists, recents and per-playlist preferences are saved per viewer on that browser. **Household** holds existing history and progress from the current installed TV and mobile builds. Profiles can be selected by anyone already paired with this Home.
+
+Offline changes are queued on the device. The server merges records per title and viewer. If another device changed the same title after the offline device last synced, the newer shared record is kept and the status reports the conflict. Deliberate removal of a resume point is synchronized as a deletion. Downloads and local playlist files stay on the device. M3U sources are shared, but M3U progress is not mapped across the different app catalogs.
+
+On PC, iPhone, iPad or Mac, open the local address in a browser and play a title from Movies, Series or Live TV. In the default web player, tap or hover over the video for controls. For movies and episodes, drag the timeline, skip back ten seconds or ahead thirty, or select **Go to time** and enter a timestamp such as `12:34`. The audio, subtitle and fullscreen controls remain available where the stream and browser support them.
 
 ## Network address
 
@@ -35,6 +39,9 @@ Optional environment variables:
 | `LANTERNFIN_HOME_PORT` | Use a specific available port. |
 | `LANTERNFIN_HOME_ADDRESS` | Advertise a specific local IPv4 address when the computer has multiple networks. |
 | `LANTERNFIN_HOME_DATA` | Store the database, runtime state and server log in a chosen directory. |
+| `LANTERNFIN_HOME_ACCESS_ORIGIN` | Optional exact HTTPS origin, such as `https://watch.example.com`, for a locally running tunnel connector. Omit the trailing slash. |
+
+For optional remote access, configure a Cloudflare Access application and MFA policy for your hostname first. Point a Cloudflare Tunnel running on the Home computer at the loopback HTTP port printed by the launcher. Preserve the public Host header (or set **HTTP Host Header** to your public hostname). Set `LANTERNFIN_HOME_ACCESS_ORIGIN` to that HTTPS origin before starting Home. The server accepts the configured hostname only from a loopback connector. Visitors still pair once and choose a viewer. Local use requires only the launcher and a home-network connection. [Cloudflare Access setup](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
 
 ## Storage and playback
 

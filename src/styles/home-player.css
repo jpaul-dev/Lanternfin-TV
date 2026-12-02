@@ -1,0 +1,35 @@
+.lf-cinema .art-video-player {
+  --art-theme: #88e8d5;
+  --art-bottom-height: 150px;
+  --art-control-height: 40px;
+  --art-bottom-gap: 16px;
+  --art-bottom-gradient: linear-gradient(0deg,rgba(7,13,22,.98),rgba(7,13,22,.76) 72%,transparent);
+  font-family: var(--font-sans),system-ui,sans-serif;
+}
+.lf-cinema .art-bottom {padding-top:24px}
+.lf-cinema .art-video-player:is(.art-control-show,.art-hover) .lf-transport,.lf-transport:focus-within {pointer-events:auto}
+.lf-cinema .art-bottom>.art-progress,.lf-cinema .art-control-playAndPause,.lf-cinema .art-control-time {display:none!important}
+.lf-cinema .art-bottom:focus-within {opacity:1!important;visibility:visible!important;transform:none!important}
+.lf-transport {position:relative;z-index:1;color:#f8faff;font:550 14px/1.25 system-ui,sans-serif}
+.lf-time-row,.lf-actions {display:flex;align-items:center;gap:12px}
+.lf-time-row {font-size:12px;font-variant-numeric:tabular-nums}
+.lf-time-row input {flex:1;min-width:0;height:28px;appearance:none;cursor:pointer;background:transparent}
+.lf-time-row input::-webkit-slider-runnable-track {height:5px;border-radius:8px;background:linear-gradient(to right,#88e8d5 var(--watched),#63717e var(--watched))}
+.lf-time-row input::-webkit-slider-thumb {appearance:none;width:14px;height:14px;margin-top:-4.5px;border-radius:50%;background:white}
+.lf-time-row input::-moz-range-track {height:5px;border-radius:8px;background:#63717e}
+.lf-time-row input::-moz-range-progress {height:5px;background:#88e8d5}
+.lf-actions {gap:6px}
+.lf-cinema .lf-actions button,.lf-time-dialog button {border:0;border-radius:10px;min-height:40px;padding:0 13px;background:rgba(26,38,52,.92);color:#f8faff;font:inherit;cursor:pointer}
+.lf-cinema .lf-actions [data-play] {background:#a0eddf;color:#09251f;min-width:46px}
+.lf-actions [data-jump] {margin-left:auto}
+.lf-actions [data-live] {color:#a0eddf;letter-spacing:.06em}
+.lf-transport[data-live=true] :is(.lf-time-row,[data-back],[data-forward],[data-jump]) {display:none}
+.lf-cinema :is(button,input):focus-visible {outline:2px solid white;outline-offset:2px}
+.lf-actions button:disabled {opacity:.5}
+dialog.lf-time-dialog {position:fixed;inset:0;margin:auto;width:min(92vw,340px);border:1px solid #506471;border-radius:18px;padding:22px;background:#14212c;color:#fff;text-align:left;font:16px/1.4 system-ui,sans-serif}
+.lf-time-dialog::backdrop {background:#040b13a8}
+.lf-time-dialog label {display:grid;gap:12px;font-size:22px;font-weight:600}
+.lf-time-dialog input {min-width:0;border:1px solid #758897;border-radius:8px;padding:8px 10px;background:#0c1823;color:white;font:inherit}
+.lf-time-dialog p {margin:12px 0 20px;font-size:14px;color:#bfccd5}
+.lf-time-dialog form>div {display:flex;justify-content:flex-end;gap:8px}
+.lf-time-dialog button[type=submit] {background:#a0eddf;color:#09251f}

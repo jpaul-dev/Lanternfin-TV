@@ -31,6 +31,20 @@ import {
 	<main
 		class="flex-1 w-full mx-auto px-4 py-6 md:px-6 lg:px-8 max-w-480 flex flex-col gap-6">
 
+		<a id="home-viewers-link" href="/viewers/" hidden class="self-end rounded-full border border-border px-4 py-2 text-sm text-fg hover:bg-surface-2">Switch profile</a>
+		<script>
+			import { homeHosted, homeRequest } from '../scripts/lib/home-client'
+			import { activeViewer } from '../scripts/lib/home-viewer'
+			if (homeHosted()) {
+				const link = document.getElementById('home-viewers-link')!
+				link.hidden = false
+				link.setAttribute('aria-label', 'Switch profile')
+				void homeRequest('viewers').then(({ viewers }) => {
+					const viewer = viewers.find((item: { id: string }) => item.id === activeViewer)
+					if (viewer) link.textContent = viewer.name + ' · Switch profile'
+				}).catch(() => {})
+			}
+		</script>
 		<a
 			id="hub-expiration-banner"
 			href="/settings"
