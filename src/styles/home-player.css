@@ -30,7 +30,9 @@
 .lf-cinema :is(.lf-actions,.lf-options) button:is(:hover,[aria-expanded=true]) {background:rgba(255,255,255,.14)}
 .lf-actions [data-jump] {margin:0 6px}
 .lf-actions [data-live-indicator] {color:#a0eddf;letter-spacing:.06em}
-.lf-transport[data-live=true] .lf-time-row,.lf-actions[data-live=true] :is([data-back],[data-forward],[data-jump]) {display:none}
+.lf-transport[data-live=true][data-replay=false] .lf-time-row,.lf-actions[data-live=true] :is([data-forward],[data-jump]),.lf-cinema .lf-actions button[hidden] {display:none}
+.lf-cinema .lf-actions [data-live-indicator]:disabled {opacity:1;color:#a0eddf;cursor:default}
+.lf-cinema .lf-actions [data-live-indicator]:enabled {background:#143d37;color:#bfefe5}
 .lf-cinema :is(button,input):focus-visible {outline:2px solid white;outline-offset:2px}
 .lf-actions button:disabled {opacity:.5}
 dialog.lf-time-dialog {position:fixed;inset:0;margin:auto;width:min(92vw,340px);border:1px solid #506471;border-radius:18px;padding:22px;background:#14212c;color:#fff;text-align:left;font:16px/1.4 system-ui,sans-serif}
@@ -69,6 +71,9 @@ dialog.lf-time-dialog {position:fixed;inset:0;margin:auto;width:min(92vw,340px);
 }
 dialog.lf-playback-dialog {box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(94vw,540px);max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:20px;border:1px solid #475c6b;border-radius:18px;background:#101c27;color:#f4f7fa;text-align:left;line-height:1.4;font:15px/1.4 system-ui,sans-serif;color-scheme:dark}
 .lf-playback-dialog::backdrop {background:rgba(3,9,16,.68)}
+.lf-screen-dialog video {width:1px;height:1px;position:absolute;opacity:0;pointer-events:none}
+.lf-cinema .lf-options [aria-pressed=true] {color:#a0eddf;background:#143d37}
+.lf-screen-dialog [role=status] {margin:14px 0}
 .lf-playback-dialog [hidden] {display:none!important}
 .lf-playback-dialog header,.lf-playback-dialog nav,.lf-tool-actions {display:flex;align-items:center;gap:8px}
 .lf-playback-dialog header {justify-content:space-between}

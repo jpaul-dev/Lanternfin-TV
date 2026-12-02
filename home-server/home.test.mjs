@@ -83,7 +83,7 @@ test('public tunnel returns empty 404s until a complete current invite enrolls t
   })
   try {
     const hidden = response => { assert.equal(response.status,404); assert.equal(response.body,''); assert.equal(response.cookie,undefined) }
-    for (const path of ['/','/settings/','/robots.txt','/_home/state','/_home/join','/_home/login.js','/_home/audio-check.m4a','/_home/play/abc','/_home/compat/output/abc']) hidden(await request(path,'GET'))
+    for (const path of ['/','/settings/','/robots.txt','/_home/state','/_home/join','/_home/login.js','/_home/audio-check.m4a','/_home/play/abc','/_home/screen/abc','/_home/compat/output/abc']) hidden(await request(path,'GET'))
     hidden(await request('/_home/control','POST',{'X-Home-Control':app.runtime().control},{action:'code'}))
     hidden(await request('/_home/pair','POST',{}, {code:app.store.code}))
     hidden(await request('/_home/join','POST',{}, {invite:app.store.invite}))
@@ -99,6 +99,18 @@ test('public tunnel returns empty 404s until a complete current invite enrolls t
     assert.equal(session.status,204)
     assert.match(session.cookie,/^__Host-lf_home=.*; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=34560000$/)
     const signed = {Cookie:session.cookie.split(';')[0]}
+    const original = JSON.parse((await request('/_home/media-ticket','POST',signed,{path:mediaPath('https://example.test/video.m3u8')})).body)
+    hidden(await request(original.url.replace('/play/', '/screen/'), 'OPTIONS'))
+    const screen = JSON.parse((await request('/_home/screen-ticket','POST',signed,{id:original.id})).body)
+    const screenPath = new URL(screen.url).pathname
+    assert.equal(new URL(screen.url).origin,'https://watch.example')
+    const receiver = { Origin:'https://receiver.example' }
+    assert.equal((await request(screenPath,'OPTIONS',receiver)).status,204)
+    hidden(await request(screenPath,'POST',receiver,{}))
+    hidden(await request('/_home/state','GET',receiver))
+    hidden(await request(screenPath.replace('/screen/','/play/'),'GET',receiver))
+    await request('/_home/media-ticket','POST',signed,{release:screen.id})
+    hidden(await request(screenPath,'OPTIONS',receiver))
     assert.equal((await request('/','GET',signed)).cookie,session.cookie)
     const second = await request(path,'POST',signed,{invite})
     assert.equal(second.status,204)
@@ -215,7 +227,7 @@ test('native playback can fetch only issued HLS children and loses access on rev
   try {
     assert.equal((await post(data)).status,401)
     const grant = await (await post(data,owner.token)).json()
-    for (const endpoint of ['media-info', 'media-audio', 'media-convert']) {
+    for (const endpoint of ['media-info', 'media-audio', 'media-convert', 'screen-ticket']) {
       const check = token => fetch(base + '/_home/' + endpoint, { method:'POST',
         headers:{ 'Content-Type':'application/json', 'X-Lanternfin-Home':'1', ...(token && { Authorization:'Bearer ' + token }) },
         body:JSON.stringify({ id:grant.id, track:3 }) })
@@ -231,6 +243,17 @@ test('native playback can fetch only issued HLS children and loses access on rev
     const child = manifest.trim().split('\n').at(-1)
     assert.match(child,/^\/_home\/play\//)
     assert.equal(await (await fetch(base+child)).text(),'segment')
+    const handoff = await (await fetch(base+'/_home/screen-ticket', {method:'POST',headers:{
+      Authorization:'Bearer '+owner.token, 'X-Lanternfin-Home':'1','Content-Type':'application/json'},body:JSON.stringify({id:grant.id})})).json()
+    const receiver = { Origin:'https://receiver.example' }
+    const playback = await fetch(handoff.url,{headers:receiver})
+    assert.equal(playback.status,200)
+    assert.equal(playback.headers.get('access-control-allow-origin'),'*')
+    const screenChild = (await playback.text()).trim().split('\n').at(-1)
+    assert.match(screenChild,/^\/_home\/screen\/[a-f0-9]{48}\/[a-f0-9]{32}\.ts$/)
+    const segment = new URL(screenChild, handoff.url)
+    assert.equal(await (await fetch(segment,{headers:receiver})).text(),'segment')
+    assert.equal((await fetch(new URL(screenChild.replace('/screen/','/play/'),handoff.url))).status,403)
     await post({release:grant.id},other.token)
     assert.equal((await fetch(base+child)).status,200)
     assert.equal((await fetch(base+child.replace(/\/[a-f0-9]{32}\./,'/'+ '0'.repeat(32)+'.'))).status,403)
@@ -239,5 +262,6 @@ test('native playback can fetch only issued HLS children and loses access on rev
     const next = await (await post(data,owner.token)).json()
     home.store.revoke(owner.id)
     assert.equal((await fetch(base+next.url)).status,403)
+    assert.equal((await fetch(segment,{headers:receiver})).status,404)
   } finally { await home.close(); provider.closeAllConnections(); await new Promise(done=>provider.close(done)); await rm(dir,{recursive:true}) }
 })

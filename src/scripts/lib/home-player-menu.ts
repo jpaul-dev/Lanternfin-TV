@@ -1,6 +1,7 @@
 import { audioMenu, captionsMenu, filePlayback, fillMenu, qualityMenu, type HomePlayback, type PlaybackVideo } from './home-playback-tools'
 import { audioDiagnostics } from './home-audio-diagnostics'
 import { homePlayerToolbar, type QuickControl } from './home-player-toolbar'
+import { homeScreenPlayback } from './home-screen-playback'
 
 export function homePlayerMenu(root: HTMLElement, video: PlaybackVideo, player: HomePlayback) {
   const surface = root.querySelector('.art-video-player') ?? root
@@ -113,8 +114,10 @@ export function homePlayerMenu(root: HTMLElement, video: PlaybackVideo, player: 
   }
   dialog.onkeydown = event => event.stopPropagation()
   dialog.addEventListener('close', () => { clearInterval(refresh); debug.stop(); if (dialog.isConnected) toolbar.focus() })
+  const screen = homeScreenPlayback(surface, video, player)
   return {
     reset(name?: string) {
+      screen?.reset(name)
       toolbar.reset(name)
       file.reset(); debug.reset(); lastRows = ''; report = ''; area.value = ''; area.hidden = true
       el('copy-status').textContent = ''; render()
@@ -122,6 +125,7 @@ export function homePlayerMenu(root: HTMLElement, video: PlaybackVideo, player: 
     dispose() {
       clearInterval(refresh); file.reset(); debug.dispose()
       if (dialog.open) dialog.close()
+      screen?.dispose()
       toolbar.dispose(); dialog.remove()
     },
   }

@@ -10,6 +10,7 @@ export interface HomePlayback {
   initialFile?(): FileInfo | undefined
   live(): boolean
   source(): string | null
+  screenSource?(): string | null
   engine(): ResolvedEngine | null
   audio(): AudioTrackSource | null
   hlsCaptions(): HlsSubtitleSource | null

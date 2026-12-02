@@ -2,6 +2,7 @@ import { homeMovieConversion, needsHomeAudio, hasMatroskaHeader } from './home-m
 import type { FileInfo } from './home-playback-tools'
 import { homeHosted, homeMediaUrl, homeRequest } from "./home-client"
 import { homePlayerControls } from "./home-player-controls"
+import { LIVE_REPLAY_SECONDS } from "./home-live-replay"
 // Unified mount surface for the playback backends; the external MPV/VLC ones are desktop only.
 
 import { log, redactUrl } from "@/scripts/lib/log.js"
@@ -1232,6 +1233,7 @@ function attachHlsToVideo(
     // IPTV playlist refreshes can contain duplicate or misordered tags while
     // still listing playable segments. Keep the live buffer across those updates.
     ignorePlaylistParsingErrors: tolerateLivePlaylistErrors,
+    ...(tolerateLivePlaylistErrors ? { backBufferLength: LIVE_REPLAY_SECONDS } : {}),
   }
   if (isTauri) {
     hlsConfig.loader = createTauriHlsLoaderClass(authorization, authorizedOrigin)
@@ -1424,6 +1426,7 @@ async function attachShaka(
   isCurrent: () => boolean,
   telemetry?: PlaybackTelemetry,
   mime?: string,
+  liveReplay = false,
 ): Promise<void> {
   const existing = active.get()
   if (existing) {
@@ -1452,6 +1455,14 @@ async function attachShaka(
   const handle = { destroy: () => player.destroy(), player }
   if (mime) active.set(handle)
   configureShakaDrmAndAuth(player, clearKeys, authorization, cleanUrl)
+  if (liveReplay) {
+    // Keep already-downloaded segments seekable even after a short provider
+    // playlist slides past them. Leave room for the stream's live delay.
+    player.configure({
+      streaming: { bufferBehind: LIVE_REPLAY_SECONDS },
+      manifest: { availabilityWindowOverride: LIVE_REPLAY_SECONDS + 60 },
+    })
+  }
   const fail = (raw: any) => {
     if (!isCurrent()) return
     const detail = describeShakaError(raw)
@@ -2293,6 +2304,8 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
       },
       () => pendingSrc === url,
       telemetry,
+      undefined,
+      homeLiveUi && pendingIsLive,
     ).then(() => {
       if (pendingSrc !== url) return
       audioControl.setSource(activeShaka ? createShakaAudioSource((activeShaka as any).player) : null)
@@ -2330,7 +2343,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
     void shakaReleased.then(() => {
       if (current()) return attachShaka(video, url, null, codecState,
         { get: () => activeShaka, set: handle => { activeShaka = handle } },
-        failed, current, telemetry, "application/x-mpegURL")
+        failed, current, telemetry, "application/x-mpegURL", homeLiveUi && pendingIsLive)
     }).then(() => {
       if (current() && activeShaka) audioControl.setSource(createShakaAudioSource((activeShaka as any).player))
     }).catch(failed)
@@ -2504,6 +2517,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   const homeControls = homeHosted() ? homePlayerControls(container, art.video, {
     live: () => pendingIsLive,
     source: () => pendingSrc,
+    screenSource: () => pendingDrm || conversion?.active ? null : pendingSrc,
     conversion, initialFile: () => initialFile, restoreOriginal: () => restoreOriginal?.(),
     audio: () => audioControl.getSource(),
     hlsCaptions: () => hlsSubtitleControl.getSource(),

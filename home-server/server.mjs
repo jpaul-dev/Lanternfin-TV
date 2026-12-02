@@ -111,10 +111,18 @@ export async function startServer(options = {}) {
       const cookie = sameOrigin ? new RegExp('(?:^|;\\s*)' + cookieName + '=([A-Za-z0-9_-]+)(?:;|$)').exec(req.headers.cookie || '')?.[1] : undefined
       const token = tunnel ? cookie : /^Bearer ([A-Za-z0-9_-]+)$/.exec(req.headers.authorization || '')?.[1] || cookie
       const device = store.authorize(token)
+      const blocked = ['127.0.0.1', ...localAddresses()].map(ip => `${ip}:${port}`)
       if (tunnel) {
         res.setHeader('Strict-Transport-Security', 'max-age=31536000')
         res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
         res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')
+      }
+      // A TV has no browser cookie. Only a separately issued, per-title screen
+      // grant can be read here. Ordinary playback and portal routes stay gated.
+      if (url.pathname.startsWith('/_home/screen/')) {
+        return await mediaTickets.serve(req, res, url.pathname, blocked, tunnel ? accessOrigin.origin : host.origin)
+      }
+      if (tunnel) {
         if (!sameOrigin || (req.method === 'POST' && origin !== accessOrigin.origin)) return notFound(res)
         const authorized = device?.publicOrigin === accessOrigin.origin
         if (url.pathname.startsWith('/_home/join/')) return await publicInvite(req, res, url.pathname, store, accessOrigin.origin, authorized)
@@ -125,7 +133,6 @@ export async function startServer(options = {}) {
       if (!sameOrigin && !appOrigin) return json(res, { error: 'Origin not allowed.' }, 403)
       if (appOrigin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Lanternfin-Home'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS') }
       if (req.method === 'OPTIONS') { res.writeHead(204); return res.end() }
-      const blocked = ['127.0.0.1', ...localAddresses()].map(ip => `${ip}:${port}`)
       // The native audio process may omit cookies. This fixed test tone contains no household data.
       if (url.pathname === '/_home/audio-check.m4a' && ['GET','HEAD'].includes(req.method)) {
         const file = resolve(here, 'audio-check.m4a')
@@ -210,6 +217,12 @@ export async function startServer(options = {}) {
           }
           return json(res, grant.info)
         } catch (error) { return json(res, { error: error.public ? error.message : 'This playback session or audio track is unavailable.' }, 400) }
+      }
+      if (url.pathname === '/_home/screen-ticket' && req.method === 'POST') {
+        const data = await body(req)
+        const origin = tunnel ? accessOrigin.origin : `http://${addresses[0] || hostname}:${port}`
+        try { return json(res, mediaTickets.forScreen(data.id, token, origin, data.track)) }
+        catch { return json(res, {error: 'This stream is unavailable for casting.'}, 400) }
       }
       if (url.pathname === '/_home/media-ticket' && req.method === 'POST') {
         const data = await body(req)

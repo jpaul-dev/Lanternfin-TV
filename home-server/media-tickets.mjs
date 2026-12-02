@@ -8,13 +8,14 @@ export class MediaTickets {
   grants = new Map()
   layoutReads = 0
   constructor(authorize) { this.authorize = authorize }
-  issue(path, token) {
+  issue(path, token, screenOrigin) {
     const media = mediaRequest(path)
     const now = Date.now()
     for (const [id, grant] of this.grants) if (grant.expires < now || !this.authorize(grant.token)) this.grants.delete(id)
     if (this.grants.size >= 128) throw new Error('Too many active media sessions.')
     const id = randomBytes(24).toString('hex')
-    const grant = { id, token, context: media.context, children: new Map(), expires: now + 4 * 3600000 }
+    const grant = { id, token, context: media.context, children: new Map(), screenOrigin,
+      expires: now + (screenOrigin ? 120000 : 4 * 3600000), deadline: screenOrigin ? now + 8 * 3600000 : Infinity }
     this.grants.set(id, grant)
     grant.root = this.address(grant, media.url)
     grant.media = media
@@ -26,7 +27,7 @@ export class MediaTickets {
     if (!grant.children.has(key) && grant.children.size >= 32768) grant.children.delete(grant.children.keys().next().value)
     grant.children.set(key,url.href)
     const ext = /\.([a-z0-9]{1,6})$/i.exec(url.pathname)?.[1] || 'media'
-    return `/_home/play/${grant.id}/${key}.${ext}`
+    return `/_home/${grant.screenOrigin ? 'screen' : 'play'}/${grant.id}/${key}.${ext}`
   }
   owned(id, token) {
     const grant = this.grants.get(id)
@@ -51,17 +52,36 @@ export class MediaTickets {
     const grant = this.grants.get(id)
     if (grant && grant.token === token) { this.grants.delete(id); return grant }
   }
-  async serve(req, res, pathname, blocked) {
-    const match = /^\/_home\/play\/([a-f0-9]{48})\/([a-f0-9]{32})(?:\.a(\d{1,10}))?\.[a-z0-9]{1,6}$/i.exec(pathname)
+  forScreen(id, token, origin, track) {
+    const source = this.owned(id, token)
+    if (source.screenOrigin || /\.mpd(?:$|[?#])/i.test(source.media.url)) throw new Error('Unsupported screen source.')
+    if (track != null && (!Number.isSafeInteger(track) || !source.layout?.tracks.some(t => t.id === track))) throw new Error('Unknown audio track.')
+    const result = this.issue(mediaPath(source.media.url, source.context), token, origin)
+    if (track != null) {
+      this.grants.get(result.id).layout = source.layout
+      result.url = result.url.replace(/\.[a-z0-9]+$/i, '.a' + track + '.mp4')
+    }
+    return { id: result.id, url: origin + result.url }
+  }
+  async serve(req, res, pathname, blocked, screenOrigin) {
+    const match = /^\/_home\/(?:play|screen)\/([a-f0-9]{48})\/([a-f0-9]{32})(?:\.a(\d{1,10}))?\.[a-z0-9]{1,6}$/i.exec(pathname)
     const grant = match && this.grants.get(match[1])
     const raw = grant?.children.get(match[2])
     const audio = match?.[3] ? Number(match[3]) : null
     const rootKey = grant?.root.split('/').pop().split('.')[0]
     const allowedAudio = audio === null || match[2] === rootKey && grant.layout?.tracks.some(t => t.id === audio)
-    if (!raw || !allowedAudio || grant.expires < Date.now() || !this.authorize(grant.token) || !['GET','HEAD'].includes(req.method)) {
-      res.writeHead(403); res.end(); return
+    if (!raw || grant.screenOrigin !== screenOrigin || !allowedAudio || grant.expires < Date.now() || !this.authorize(grant.token) ||
+        !(screenOrigin ? ['GET','HEAD','OPTIONS'] : ['GET','HEAD']).includes(req.method)) {
+      res.writeHead(screenOrigin ? 404 : 403); res.end(); return
     }
-    grant.expires = Date.now() + 4 * 3600000
+    if (screenOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', '*')
+      res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS')
+      res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Accept')
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges')
+      if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return }
+    }
+    grant.expires = Math.min(grant.deadline, Date.now() + 4 * 3600000)
     let target = raw
     // Low-latency HLS players request a particular update to a playlist.
     // Keep the stored provider URL, including its signed query, intact.
@@ -83,6 +103,6 @@ export class MediaTickets {
     // A playlist has to be rewritten in full. Segments and progressive video
     // keep the native player's byte ranges for seeking.
     if (req.headers.range && !/\.m3u8(?:[?#]|$)/i.test(raw)) headers.range = req.headers.range
-    await relay(req,res,target,{ method:req.method, headers },true,blocked,grant.context,child => this.address(grant,child), audio === null ? undefined : response => audioFilter(grant.layout, audio, response))
+    await relay(req,res,target,{ method:req.method, headers },true,blocked,grant.context,child => this.address(grant,child), audio === null ? undefined : response => audioFilter(grant.layout, audio, response), !!screenOrigin)
   }
 }

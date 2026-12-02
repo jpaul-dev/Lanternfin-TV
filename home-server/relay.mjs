@@ -90,7 +90,7 @@ export function rewriteDash(text, base, context) {
   visit(doc.documentElement, base)
   return new XMLSerializer().serializeToString(doc)
 }
-export async function relay(req, res, target, init, media, blocked, context, childPath, filter) {
+export async function relay(req, res, target, init, media, blocked, context, childPath, filter, screen = false) {
   const abort = new AbortController()
   res.on('close', () => abort.abort())
   const { response, url } = await upstream(target, { ...init, signal: abort.signal }, 0, blocked)
@@ -107,6 +107,7 @@ export async function relay(req, res, target, init, media, blocked, context, chi
   for (const name of ['accept-ranges', 'content-range']) if (response.headers[name]) res.setHeader(name, response.headers[name])
   const hls = /mpegurl/i.test(type) || /\.m3u8(?:\?|$)/i.test(url)
   const dash = /dash\+xml/i.test(type) || /\.mpd(?:\?|$)/i.test(url)
+  if (screen && dash) { response.destroy(); res.writeHead(415); res.end(); return }
   if (media && req.method !== 'HEAD' && response.statusCode === 200 && (hls || dash)) {
     const encoding = response.headers['content-encoding']
     const decoder = encoding === 'gzip' ? createGunzip() : encoding === 'deflate' ? createInflate() : encoding === 'br' ? createBrotliDecompress() : null

@@ -17,11 +17,13 @@ const matroska = /\.mkv$/i.test(media || '')
 const extension = matroska && !process.env.LANTERNFIN_TEST_DISGUISED_MP4 ? 'mkv' : 'mp4'
 let mediaRequests = 0
 const liveTest = process.env.LANTERNFIN_TEST_LIVE_FFMPEG
+const longReplay = process.env.LANTERNFIN_TEST_REPLAY === '1'
+const fixtureSeconds = longReplay ? 380 : 120
 const liveStarts = new Map()
 let irregularUpdates = 0
 if (liveTest) {
   await promisify(execFile)(liveTest, ['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=24',
-    '-f','lavfi','-i','sine=f=440:r=48000','-t','120','-c:v','libx264','-preset','ultrafast',
+    '-f','lavfi','-i','sine=f=440:r=48000','-t',String(fixtureSeconds),'-c:v','libx264','-preset','ultrafast',
     '-g','48','-sc_threshold','0','-c:a','aac','-f','hls','-hls_time','2','-hls_list_size','0',
     '-hls_segment_filename',resolve(dataDir,'segment%d.ts'),resolve(dataDir,'test.m3u8')])
 }
@@ -33,7 +35,7 @@ const provider = createServer(async (req, res) => {
     res.setHeader('Content-Type','application/vnd.apple.mpegurl')
     // The second channel returns a bad first manifest, then a healthy feed.
     if (!start && url.pathname.endsWith('/44.m3u8')) return res.end('incomplete')
-    const seq = Math.min(51, Math.floor((Date.now() - (start || Date.now())) / 2000))
+    const seq = Math.min(fixtureSeconds / 2 - 9, Math.floor((Date.now() - (start || Date.now())) / 2000))
     // The segments remain valid when a provider repeats the same target
     // duration in a refresh. A strict parser reports levelParsingError.
     const durationTag = '#EXT-X-TARGETDURATION:2'
@@ -42,10 +44,13 @@ const provider = createServer(async (req, res) => {
     const missingDuration = !start && url.pathname.endsWith('/45.m3u8')
     const durations = missingDuration ? [] : repeatedTag ? [durationTag, durationTag] : [durationTag]
     return res.end(['#EXTM3U','#EXT-X-VERSION:3',...durations,'#EXT-X-MEDIA-SEQUENCE:' + seq,
-      ...Array.from({length:8},(_,i) => '#EXTINF:2.0,\n/segment' + (seq+i) + '.ts'),''].join('\n'))
+      ...Array.from({length:8},(_,i) => '#EXTINF:2.0,\n' + url.pathname + '/segment' + (seq+i) + '.ts'),''].join('\n'))
   }
-  if (liveTest && /^\/segment\d+\.ts$/.test(url.pathname)) {
-    const segment = await readFile(resolve(dataDir,url.pathname.slice(1)))
+  const part = liveTest && /^(.*\.m3u8)\/(segment(\d+)\.ts)$/.exec(url.pathname)
+  if (part) {
+    const first = Math.min(fixtureSeconds / 2 - 9, Math.floor((Date.now() - liveStarts.get(part[1])) / 2000))
+    if (Number(part[3]) < first - 1) { res.writeHead(410); return res.end() }
+    const segment = await readFile(resolve(dataDir,part[2]))
     res.writeHead(200,{'Content-Type':'video/mp2t','Content-Length':segment.length})
     return res.end(segment)
   }
@@ -80,6 +85,13 @@ const browser = process.env.LANTERNFIN_TEST_BROWSER === 'webkit' ? await webkit.
 const errors = []
 async function checkHousehold() {
   const first = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 960 } }), second = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 412, height: 915 } })
+  if (process.env.LANTERNFIN_TEST_AIRPLAY === '1') await second.addInitScript(() => {
+    Object.defineProperty(HTMLVideoElement.prototype,'webkitShowPlaybackTargetPicker',{configurable:true,value() {
+      if (navigator.userActivation && !navigator.userActivation.isActive) throw new Error('Picker needs a user gesture')
+      Object.defineProperty(this,'webkitCurrentPlaybackTargetIsWireless',{value:true,configurable:true})
+      this.dispatchEvent(new Event('webkitcurrentplaybacktargetiswirelesschanged'))
+    }})
+  })
   const a = await first.newPage(), b = await second.newPage()
   for (const page of [a, b]) {
     page.on('pageerror', error => errors.push(error.stack || error.message))
@@ -143,6 +155,41 @@ async function checkHousehold() {
     const cinema = b.locator('.lf-cinema')
     const bar = cinema.getByRole('group', {name:'Player options'})
     const quickPanel = bar.locator('.lf-quick-panel')
+    const cast = bar.getByRole('button', {name:/^(Cast|AirPlay)$/})
+    if (!matroska && await cast.count()) {
+      await cinema.hover({position:{x:12,y:12}})
+      await cast.click()
+      const dialog = cinema.getByRole('dialog',{name:/^(Cast|AirPlay)$/})
+      await dialog.getByText('Choose a TV on the same Wi-Fi.').waitFor()
+      const address = await dialog.locator('video').evaluate(el => el.src)
+      const result = await fetch(address, {headers:{Range:'bytes=0-1023'}})
+      assert.equal(result.status,206)
+      assert.equal((await result.arrayBuffer()).byteLength,1024)
+      await Promise.all([b.waitForResponse(r=>r.url().endsWith('/_home/media-ticket') && !!r.request().postDataJSON()?.release),
+        dialog.getByRole('button',{name:'Close',exact:true}).click()])
+      assert.equal((await fetch(address)).status,404)
+      assert.ok(await cinema.locator('.art-video').evaluate(v=>!v.paused && !v.error))
+      console.log('PASS: prepared receiver media, cancelled casting, and kept local playback.')
+      await cast.click()
+      await dialog.getByText('Choose a TV on the same Wi-Fi.').waitFor()
+      // Headless browsers have no physical TV. Deliver the platform connection
+      // event and let the receiving media element play the real granted MP4.
+      if (process.env.LANTERNFIN_TEST_AIRPLAY === '1') await dialog.getByRole('button',{name:'Choose TV'}).click()
+      else await dialog.locator('video').evaluate(v=>{
+        if (v.remote) v.remote.dispatchEvent(new Event('connect'))
+        else {
+          Object.defineProperty(v,'webkitCurrentPlaybackTargetIsWireless',{value:true,configurable:true})
+          v.dispatchEvent(new Event('webkitcurrentplaybacktargetiswirelesschanged'))
+        }
+      })
+      await b.waitForFunction(()=>{
+        const output=document.querySelector('.lf-screen-dialog video')
+        return document.querySelector('.lf-cinema .art-video').paused && output && !output.paused && output.currentTime>0
+      },null,{timeout:10000})
+      await dialog.getByRole('button',{name:'Play here'}).click()
+      await b.waitForFunction(()=>!document.querySelector('.lf-cinema .art-video').paused)
+      console.log('PASS: receiver connection paused local video and Play here resumed it.')
+    }
     for (const width of [1440, 412]) {
       await b.setViewportSize({width, height:width === 412 ? 915 : 960})
       await cinema.hover({position:{x:12,y:12}})
@@ -355,7 +402,7 @@ async function checkHousehold() {
     // Start in a fresh browser with its real default. Then exercise a viewer
     // who explicitly picked ArtPlayer, including its independent fallback.
     for (const {id, engine, failure, watchSeconds} of [
-      {id:43, engine:'shaka', watchSeconds:65},
+      {id:43, engine:'shaka', watchSeconds:longReplay ? 317 : 65},
       {id:43, engine:'hls.js', watchSeconds:65},
       {id:44, engine:'shaka', failure:'manifestParsingError', watchSeconds:42},
       {id:45, engine:'shaka', failure:'levelParsingError', watchSeconds:10},
@@ -388,6 +435,26 @@ async function checkHousehold() {
         await expectEngine(engine)
         if (engine === 'shaka') {
           const cinema = a.locator('.lf-cinema')
+          await cinema.hover({position:{x:12,y:12}})
+          const replay = cinema.getByRole('slider',{name:'Live replay position'})
+          const range = await replay.evaluate(el=>({min:Number(el.min),max:Number(el.max)}))
+          assert.ok(range.max-range.min >= (longReplay ? 285 : 50) && range.max-range.min <= 300, JSON.stringify(range))
+          await cinema.getByRole('button',{name:'Replay 10 seconds'}).click()
+          await a.waitForFunction(before => document.querySelector('.lf-cinema video').currentTime < before-6, end.time)
+          const target = range.min
+          await replay.press('Home')
+          await a.waitForFunction(target => {
+            const v=document.querySelector('.lf-cinema video')
+            return v.currentTime > target+1 && v.currentTime < target+8 && !v.seeking && !v.paused && v.readyState>=3
+          }, target, {timeout:10000})
+          await cinema.hover({position:{x:12,y:12}})
+          await cinema.getByRole('button',{name:'Back to live'}).click()
+          await a.waitForFunction(edge => {
+            const v=document.querySelector('.lf-cinema video')
+            return v.currentTime >= edge-2 && !v.seeking && !v.paused && v.readyState>=3
+          }, range.max, {timeout:12000})
+          assert.equal(await video.evaluate(v=>v.dataset.bufferResets),'0')
+          console.log('PASS: replayed ' + (range.max-target) + ' seconds behind live from local video and returned on one session.')
           await cinema.hover({position:{x:12,y:12}})
           await cinema.getByRole('button',{name:'Audio tracks',exact:true}).click()
           await cinema.getByRole('heading',{name:'Audio tracks'}).waitFor()
