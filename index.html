@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Get started with Lanternfin · Downloads &amp; setup</title>
+  <meta name="description" content="Set up Lanternfin Home, download the right app for your device and sign in to your TV with your phone.">
+  <link rel="icon" href="assets/mark.svg"><link rel="stylesheet" href="style.css"><script defer src="guide.js"></script>
+</head>
+<body>
+<a class="skip" href="#devices">Skip to device setup</a>
+<header class="mast wrap">
+  <a class="brand" href="#top"><img src="assets/mark.svg" width="40" height="40" alt="">Lanternfin</a>
+  <nav aria-label="Main"><a href="#devices">Devices</a><a href="#tv-sign-in">TV sign-in</a><a href="#help">Help</a><a class="repo" aria-label="GitHub project" href="https://github.com/jpaul-dev/Lanternfin-TV/tree/ports/webos-tizen"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .8a11.2 11.2 0 0 0-3.54 21.82c.56.1.77-.24.77-.54v-2.09c-3.14.68-3.8-1.34-3.8-1.34-.51-1.31-1.25-1.66-1.25-1.66-1.02-.7.08-.69.08-.69 1.13.08 1.73 1.17 1.73 1.17 1 .73 2.02 1.08 3.26.7.1-.74.4-1.23.72-1.52-2.51-.28-5.15-1.26-5.15-5.58 0-1.23.44-2.23 1.16-3.02-.12-.28-.5-1.43.11-2.98 0 0 .95-.3 3.08 1.15a10.8 10.8 0 0 1 5.6 0c2.14-1.45 3.08-1.15 3.08-1.15.61 1.55.23 2.7.11 2.98.72.79 1.16 1.79 1.16 3.02 0 4.34-2.65 5.29-5.17 5.57.41.35.76 1.04.76 2.1v3.13c0 .3.2.65.78.54A11.2 11.2 0 0 0 12 .8Z"/></svg><span>GitHub</span></a></nav>
+</header>
+<main id="top">
+  <section class="hero wrap" aria-labelledby="hero-heading">
+    <div class="hero-copy"><div class="kicker"><i></i> Community setup guide</div>
+      <h1 id="hero-heading">Get started with<br><em>Lanternfin.</em></h1>
+      <p>Bring your own playlist to the big screen. Set up a shared library at home, or choose a standalone player for one device.</p>
+      <div class="hero-actions"><a class="btn light" href="#home">Set up my Home</a><a class="btn outline" href="#browser">I have an invite</a></div>
+    </div>
+    <div class="hero-photo"><img width="1440" height="960" fetchpriority="high" src="assets/living-room.webp" alt="A TV and phone showing the same alpine landscape on a living room console."></div>
+  </section>
+  <section class="devices wrap" id="devices" aria-labelledby="devices-title">
+    <div class="section-title"><div><div class="kicker"><i></i> Apps &amp; downloads</div><h2 id="devices-title">Choose your device.</h2></div><a class="release" href="https://github.com/jpaul-dev/Lanternfin-TV/releases/tag/v0.1.0-alpha.1">Alpha 0.1.0 <span>·</span> Release notes</a></div>
+    <div class="device-layout">
+      <div class="picker"><nav class="choices" aria-label="Choose a setup guide">
+          <a href="#home"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7M5 10v10h14V10M9 20v-7h6v7"/></svg><span>Home computer</span></a>
+          <a href="#browser"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.1m3 0h.1"/></svg><span>Web browser</span></a>
+          <a href="#android-phone"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 5h4m-3 14h2"/></svg><span>Android phone</span></a>
+          <a href="#apple"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="14" height="18" rx="2.5"/><rect x="13" y="9" width="8" height="13" rx="2" fill="var(--icon-fill, var(--paper))"/><path d="M16 19h2"/></svg><span>iPhone & iPad</span></a>
+          <a href="#android-tv"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8m-4-4v4m-2-13 5 2.5-5 2.5z"/></svg><span>Android / Google TV</span></a>
+          <a href="#lg"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="m6 21 2-3m10 3-2-3M6 14c3-4 6-4 12-6"/></svg><span>LG webOS</span></a>
+          <a href="#samsung"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="1"/><path d="M12 17v3m-5 1 5-1 5 1M6 13l6-5m1 4 4-3"/></svg><span>Samsung Tizen</span></a>
+        </nav>
+        <label class="mobile-picker" hidden for="device-select">Your device
+          <select id="device-select"><option value="home">Home computer</option><option value="browser">Web browser</option><option value="android-phone">Android phone</option><option value="apple">iPhone & iPad</option><option value="android-tv">Android / Google TV</option><option value="lg">LG webOS</option><option value="samsung">Samsung Tizen</option></select>
+        </label>
+      </div>
+      <div class="panels">
+        <article class="device" id="home" aria-labelledby="home-title">
+          <div class="panel-head"><span class="device-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7M5 10v10h14V10M9 20v-7h6v7"/></svg></span><span class="type">Host a household</span></div>
+          <h3 id="home-title">Set up Lanternfin Home</h3>
+          <p class="intro">Use a Windows, Mac, or Linux computer that can stay awake. Home shares your sources and keeps track of what you watch.</p>
+          <div class="downloads"><a class="btn dark" href="https://github.com/jpaul-dev/Lanternfin-TV/releases/download/v0.1.0-alpha.1/Lanternfin-Home-Setup.zip"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg>Download setup kit</a><a class="text-link" href="https://nodejs.org/en/download">Get Node.js</a></div>
+          <ol class="steps"><li><strong>Prepare the computer</strong><p>Install <strong>Node.js 24 or newer</strong>. Download the setup kit above and extract the whole ZIP to a folder you can keep.</p></li>
+            <li><strong>Start Home</strong><p>On Windows, double-click <code>setup.bat</code>. On Mac or Linux, open Terminal in the extracted folder and run <code>sh setup.sh</code>. In the wizard, choose <strong>Set up Lanternfin Home</strong>, then <strong>Install Home tools</strong> if prompted.</p></li>
+            <li><strong>Open your library</strong><p>Click <strong>Start Home and get sign-in link</strong>. Open the full link on your phone, choose a profile and add your own M3U playlist or Xtream account under <strong>Accounts</strong>.</p></li></ol>
+          <p class="tip">To invite someone later, run <code>code.bat</code> or <code>sh code.sh</code> on the Home computer. Share the complete link privately.</p>
+        </article>
+        <article class="device" id="browser" aria-labelledby="browser-title">
+          <div class="panel-head"><span class="device-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.1m3 0h.1"/></svg></span><span class="type">Join a household</span></div>
+          <h3 id="browser-title">Watch in your browser</h3>
+          <p class="intro">Open the household’s invite on a computer, phone, or tablet. Everything runs in the browser.</p>
+          
+          <ol class="steps"><li><strong>Get your invitation</strong><p>Ask the person running Home to send a fresh sign-in link. For a local Home, connect to the same home network.</p></li>
+            <li><strong>Open the complete link</strong><p>Use the browser you plan to watch in. The invite lasts ten minutes. Once it opens, pick your profile on <strong>Who’s watching?</strong>.</p></li>
+            <li><strong>Make it easy to return</strong><p>Bookmark the ordinary Home address after sign-in. Open that bookmark in the same browser to return to your library.</p></li></ol>
+          <p class="tip">Setting up your own household? <a href="#home">Get the Home setup kit</a>.</p>
+        </article>
+        <article class="device" id="android-phone" aria-labelledby="android-phone-title">
+          <div class="panel-head"><span class="device-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 5h4m-3 14h2"/></svg></span><span class="type">Phone and tablet</span></div>
+          <h3 id="android-phone-title">Install the Android phone app</h3>
+          <p class="intro">Use your phone as a standalone player, connect it to Home, or pair it as a remote for an Android TV.</p>
+          <div class="downloads"><a class="btn dark" href="https://github.com/jpaul-dev/Lanternfin-TV/releases/download/v0.1.0-alpha.1/Lanternfin-Phone-0.1.0-alpha.1-tv-qr-arm64.apk"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg>Download phone APK · 64-bit</a><a class="text-link" href="https://github.com/jpaul-dev/Lanternfin-TV/releases/download/v0.1.0-alpha.1/Lanternfin-Phone-0.1.0-alpha.1-tv-qr-armv7.apk">32-bit phone APK</a></div>
+          <ol class="steps"><li><strong>Choose your build</strong><p>Most modern Android phones use the 64-bit APK. Choose 32-bit (ARMv7) for a phone running a 32-bit ARM operating system. Both require Android 8 or later.</p></li>
+            <li><strong>Install and open Lanternfin</strong><p>Open the downloaded APK on the phone. If Android asks, allow the browser or file manager you used to install this app.</p></li>
+            <li><strong>Choose how to watch</strong><p>Add your own playlist or Xtream account to watch immediately. To share sources with Home, open <strong>Settings → Manage home connection</strong> and enter the Home address and pairing code from its launcher.</p></li></ol>
+          <p class="tip">For remote control, enable the receiver on your Android TV, then use <strong>Play on TV</strong> on your phone and pair with the TV’s address and code. This pairing is separate from signing in to Home.</p>
+        </article>
+        <article class="device" id="apple" aria-labelledby="apple-title">
+          <div class="panel-head"><span class="device-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="14" height="18" rx="2.5"/><rect x="13" y="9" width="8" height="13" rx="2" fill="var(--icon-fill, var(--paper))"/><path d="M16 19h2"/></svg></span><span class="type">Safari or native app</span></div>
+          <h3 id="apple-title">Watch on iPhone or iPad</h3>
+          <p class="intro">Safari is the quickest way to join a Home. Developers can also build the native app for Home or standalone playback.</p>
+          <div class="downloads"><a class="btn dark" href="https://github.com/jpaul-dev/Lanternfin-TV/blob/ports/webos-tizen/apple/README.md">Native app build guide</a></div>
+          <ol class="steps"><li><strong>Open the invite in Safari</strong><p>Ask your household host for a sign-in link and open the whole link on your device. When using a local Home, join its Wi-Fi first.</p></li>
+            <li><strong>Choose a profile</strong><p>Pick your viewer and open a title. Bookmark the Home address in Safari to return after the invite expires.</p></li>
+            <li><strong>Prefer the native app?</strong><p>Use the linked Xcode guide on a Mac to build for iOS or iPadOS 17 or newer. In the app, choose <strong>Connect to Home</strong> and paste the invite, or choose <strong>Open standalone player</strong> and add your own source.</p></li></ol>
+          <p class="tip">The native app currently requires a development build. Safari works without installing an app.</p>
+        </article>
+        <article class="device" id="android-tv" aria-labelledby="android-tv-title">
+          <div class="panel-head"><span class="device-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8m-4-4v4m-2-13 5 2.5-5 2.5z"/></svg></span><span class="type">TV app</span></div>
+          <h3 id="android-tv-title">Install on Android or Google TV</h3>
+          <p class="intro">Download the build for the operating system on your TV or streaming box. Android and Google TV use the same TV app.</p>
+          <div class="downloads"><a class="btn dark" href="https://github.com/jpaul-dev/Lanternfin-TV/releases/download/v0.1.0-alpha.1/Lanternfin-TV-0.1.0-alpha.1-tv-qr-arm64.apk"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg>Download TV APK · 64-bit</a><a class="text-link" href="https://github.com/jpaul-dev/Lanternfin-TV/releases/download/v0.1.0-alpha.1/Lanternfin-TV-0.1.0-alpha.1-tv-qr-armv7.apk">32-bit TV APK · Sony A80J</a></div>
+          <ol class="steps"><li><strong>Match the TV’s architecture</strong><p>For a <strong>Sony A80J, choose the 32-bit TV APK</strong>. Use 64-bit for TVs that run an ARM64 operating system. Both builds require Android TV 8 or later.</p></li>
+            <li><strong>Install the APK on the TV</strong><p>Transfer it by USB or your usual file-transfer app. Open the file in a TV file manager and allow that app to install it if Android asks.</p></li>
+            <li><strong>Sign in from the couch</strong><p>Open Lanternfin and choose <strong>Sign in with Home</strong>. Scan the QR with a signed-in phone and approve. You can also add a playlist directly on the TV.</p></li></ol>
+          <p class="tip"><a href="#tv-sign-in">See how TV sign-in works.</a></p>
+        </article>
+        <article class="device" id="lg" aria-labelledby="lg-title">
+          <div class="panel-head"><span class="device-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="m6 21 2-3m10 3-2-3M6 14c3-4 6-4 12-6"/></svg></span><span class="type">TV developer preview</span></div>
+          <h3 id="lg-title">Install on an LG TV</h3>
+          <p class="intro">The setup wizard installs the webOS preview over your home network. It targets webOS 6 and later, including the LG C1.</p>
+          <div class="downloads"><a class="btn dark" href="https://github.com/jpaul-dev/Lanternfin-TV/releases/download/v0.1.0-alpha.1/Lanternfin-Home-Setup.zip"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg>Download setup kit</a><a class="text-link" href="https://github.com/jpaul-dev/Lanternfin-TV/releases/download/v0.1.0-alpha.1/io.github.jpauldev.lanternfin_0.1.0_all.ipk">LG package (.ipk)</a></div>
+          <ol class="steps"><li><strong>Open the setup wizard</strong><p>On your computer, install Node.js 24 or newer, extract the setup kit and open <code>setup.bat</code> or run <code>sh setup.sh</code>. Choose <strong>LG TV</strong>. The kit already includes the LG package.</p></li>
+            <li><strong>Pair the TV with your computer</strong><p>Install LG’s <strong>Developer Mode</strong> app from the TV store. Sign in, enable Dev Mode, restart and turn on <strong>Key Server</strong>. Follow the wizard using the TV’s address and six-character passphrase.</p></li>
+            <li><strong>Install and sign in</strong><p>Choose <strong>Install Lanternfin</strong>, then launch it. Select <strong>Sign in with Home</strong> and scan the QR, or add your source on the TV.</p></li></ol>
+          <p class="tip">Extend the Developer Mode session on your LG before it expires to keep the preview installed.</p>
+        </article>
+        <article class="device" id="samsung" aria-labelledby="samsung-title">
+          <div class="panel-head"><span class="device-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="1"/><path d="M12 17v3m-5 1 5-1 5 1M6 13l6-5m1 4 4-3"/></svg></span><span class="type">TV developer preview</span></div>
+          <h3 id="samsung-title">Install on a Samsung TV</h3>
+          <p class="intro">Use the setup wizard on your computer to sign the app for your own TV. The preview targets Samsung 2022 and later TVs.</p>
+          <div class="downloads"><a class="btn dark" href="https://github.com/jpaul-dev/Lanternfin-TV/releases/download/v0.1.0-alpha.1/Lanternfin-Home-Setup.zip"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></svg>Download setup kit</a><a class="text-link" href="https://github.com/jpaul-dev/Lanternfin-TV/releases/download/v0.1.0-alpha.1/Lanternfin-TV-0.1.0-tizen-UNSIGNED.wgt">Unsigned widget (.wgt)</a></div>
+          <ol class="steps"><li><strong>Prepare the computer</strong><p>Install Node.js 24 or newer. Extract the setup kit, open <code>setup.bat</code> or run <code>sh setup.sh</code> and choose <strong>Samsung TV</strong>. The wizard links the required Tizen Studio tools.</p></li>
+            <li><strong>Connect and sign</strong><p>Follow the wizard to enable Developer Mode on the TV and connect it to your computer. In Certificate Manager, create a Samsung TV certificate that includes your TV’s device ID. Permit installation in Device Manager.</p></li>
+            <li><strong>Install and open Lanternfin</strong><p>Choose <strong>Build &amp; sign my app</strong>, then <strong>Install Lanternfin</strong>. On the TV, scan the Home sign-in QR or add your own playlist.</p></li></ol>
+          <p class="tip">The separate WGT is an unsigned developer download. For a physical TV, the setup kit builds and signs a copy for your device.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+  <section class="pair wrap" id="tv-sign-in" aria-labelledby="pair-title">
+    <div class="pair-copy"><div class="kicker"><i></i> TV sign-in</div><h2 id="pair-title">Use your phone<br>to sign in.</h2><p>Open Lanternfin on the TV and choose <strong>Sign in with Home</strong>. Scan the TV’s QR code with a phone already signed in to the same Home.</p><p>Check the prompt and tap <strong>Yes, sign in</strong>. The TV opens your shared sources. Tap <strong>No</strong> to decline.</p></div>
+    <figure class="pair-demo"><div class="phone"><div class="speaker"></div><div class="phone-brand"><img src="assets/mark.svg" alt="">Lanternfin Home</div><div class="phone-title">Sign in on<br>your TV</div><div class="demo-buttons"><span>Yes, sign in</span><span>No</span></div></div><figcaption>Phone approval screen · example</figcaption></figure>
+  </section>
+  <section class="help wrap" id="help" aria-labelledby="help-title"><div class="kicker"><i></i> Setup help</div><h2 id="help-title">A few common questions.</h2>
+    <details><summary>Do I need to run Home to watch?</summary><p>Android, LG, Samsung and the native Apple player can open a source directly. Run Home when you want browser playback or shared accounts and progress. Bring an M3U playlist URL or Xtream login from your provider.</p></details>
+    <details><summary>Which profile gets my watch progress?</summary><p>Home browsers and the Apple app connected to Home use the viewer you choose. Current installed Android and smart TV apps sync Xtream movie and episode progress to the shared Household profile. Standalone playback stays on the device.</p></details>
+    <details><summary>What if my TV can’t find Home?</summary><p>Keep the TV and the awake Home computer on the same network. On the TV, choose <strong>Change Home address</strong> and enter the local address and port shown in the Home launcher. The default port is <strong>47820</strong>.</p></details>
+    <details><summary>Why did my phone ask me to sign in again?</summary><p>Scan with the phone signed in to that household. If you signed in inside the app, tap <strong>Open in Lanternfin</strong>. A local address and a public domain have separate browser sessions. Choose <strong>Use local Home address</strong> on the TV if your phone is signed in locally. A TV QR expires after five minutes. Request a new one on the TV if needed.</p></details>
+    <details><summary>What if Android says the app is incompatible?</summary><p>Check both the edition and the architecture. Use the TV APK on a television and the phone APK on a phone. A TV can have a 64-bit chip and run a 32-bit operating system. The Sony A80J uses the <a href="#android-tv">32-bit TV download</a>.</p></details>
+  </section>
+</main>
+<footer><div class="wrap foot"><a class="brand" href="#top"><img src="assets/mark.svg" width="34" height="34" alt="">Lanternfin</a><p>Independent fork of <a href="https://github.com/infinitel8p/Extreme-InfiniTV">Extreme InfiniTV</a> by Ludovico Ferrara and contributors.</p><a href="https://github.com/jpaul-dev/Lanternfin-TV/blob/ports/webos-tizen/LICENSE">GPL-3.0-or-later</a></div></footer>
+</body>
+</html>
