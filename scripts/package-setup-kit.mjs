@@ -19,7 +19,7 @@ const files = [
   'setup.bat', 'setup.sh', 'start.bat', 'start.sh', 'stop.bat', 'stop.sh', 'admin.bat', 'admin.sh', 'code.bat', 'code.sh',
   'Open TV Setup.vbs', 'Open TV Setup (console).cmd', 'LICENSE', 'readme.md', 'privacy_policy.md', 'terms_of_service.md',
   'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'astro.config.mjs', 'svelte.config.js', 'tsconfig.json',
-  'branding', 'src', 'public', 'home-server', 'proxy', 'shared', 'tv-app', 'tv-setup', 'patches', 'packaging/tv-tools',
+  'branding', 'src', 'public', 'home-server', 'onboarding', 'proxy', 'shared', 'tv-app', 'tv-setup', 'patches', 'packaging/tv-tools',
   'scripts/archive-revision.txt', 'scripts/build-tv.mjs', 'scripts/check-tv-runtime.mjs', 'scripts/package-tv.mjs',
   'scripts/tv-translations.mjs', 'scripts/build-metadata.mjs',
 ]

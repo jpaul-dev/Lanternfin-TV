@@ -6,7 +6,7 @@ A standalone TV player for your own media sources. Open the app, add a playlist,
 
 ## Set up your household
 
-**[Open the device setup and download guide](https://jpaul-dev.github.io/Lanternfin-TV/)** to choose a screen, join an existing household or download the Home setup kit.
+**[Open the device setup and download guide](https://jpaul-dev.github.io/Lanternfin-TV/)** to choose a screen, join an existing household or download the Home setup kit. The kit also includes an offline copy in `onboarding/index.html`.
 
 1. Install Node.js 24 or newer on the computer that will host your library.
 2. Open **setup.bat** on Windows or run **sh setup.sh** on macOS or Linux. Choose **Set up Lanternfin Home**, click **Install Home tools** if prompted, and generate a sign-in link. The same wizard can install the LG or Samsung TV app.
