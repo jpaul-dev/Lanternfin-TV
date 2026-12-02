@@ -1711,7 +1711,7 @@ function persistPreferences() {
   catch { settingsNote.set('TV storage is unavailable. Preferences apply for this session.') }
 }
 for (const id of ['profile-accent', 'source-accent']) select(id).add(new Option('App default', ''))
-for (const accent of Object.keys(ACCENTS)) for (const id of ['pref-accent', 'profile-accent', 'source-accent']) select(id).add(new Option(accent[0].toUpperCase() + accent.slice(1), accent))
+for (const accent of Object.keys(ACCENTS)) for (const id of ['pref-accent', 'profile-accent', 'source-accent']) select(id).add(new Option(accent === 'lanternfin' ? 'Lanternfin green' : accent[0].toUpperCase() + accent.slice(1), accent))
 select('pref-accent').add(new Option('Random', 'random'))
 function syncAccent() {
   select('source-accent').value = activeAccent || ''; select('source-accent').disabled = !activeSource

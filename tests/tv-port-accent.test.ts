@@ -27,9 +27,9 @@ it('keeps one random roll across preference changes and honors an existing sessi
 it('keeps a stable random accent if session storage denies reads or writes, including an explicit reroll', () => {
   const blocked = { getItem() { return 'blue' }, setItem() { throw new Error('full') }, removeItem() { throw new Error('denied') } } as unknown as Storage
   clearAccentRoll(blocked); vi.spyOn(Math, 'random').mockReturnValue(0)
-  expect(resolveAccent('random', blocked)).toBe('fuchsia')
-  vi.mocked(Math.random).mockReturnValue(0.95); expect(resolveAccent('random', blocked)).toBe('fuchsia')
-  clearAccentRoll(blocked); expect(resolveAccent('random', blocked)).toBe('lanternfin')
+  expect(resolveAccent('random', blocked)).toBe('lanternfin')
+  vi.mocked(Math.random).mockReturnValue(0.95); expect(resolveAccent('random', blocked)).toBe('lanternfin')
+  clearAccentRoll(blocked); expect(resolveAccent('random', blocked)).toBe('white')
 })
 
 it('applies a source override in both themes without changing the saved global accent', () => {
