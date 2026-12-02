@@ -264,8 +264,8 @@ export default {
         const stale = now - cached.storedAt > cached.ttl
         if (stale) {
           void build(request, env)
-              .then((fresh) => writeCache(request, fresh))
-              .catch(() => {})
+            .then((fresh) => writeCache(request, fresh))
+            .catch(() => {})
         }
         return jsonResponse(cached, now)
       }

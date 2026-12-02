@@ -6,11 +6,14 @@ on:
     paths: ['apple/**', '.github/workflows/apple.yml']
   pull_request:
     paths: ['apple/**', '.github/workflows/apple.yml']
+concurrency:
+  group: apple-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   apple:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -23,7 +26,7 @@ jobs:
         working-directory: apple
         run: |
           xcodebuild -quiet -project Lanternfin.xcodeproj -scheme Lanternfin -configuration Release -destination 'generic/platform=iOS' -derivedDataPath Build/device CODE_SIGNING_ALLOWED=NO build
-          xcodebuild -quiet -project Lanternfin.xcodeproj -scheme Lanternfin -destination 'generic/platform=iOS Simulator' -derivedDataPath Build/simulator build-for-testing
+          xcodebuild -quiet -project Lanternfin.xcodeproj -scheme Lanternfin -destination 'generic/platform=iOS Simulator' -derivedDataPath Build/simulator ONLY_ACTIVE_ARCH=NO build-for-testing
           ditto -c -k --keepParent Build/simulator/Build/Products/Debug-iphonesimulator/Lanternfin.app Lanternfin-Simulator.zip
       - uses: actions/upload-artifact@v4
         with:

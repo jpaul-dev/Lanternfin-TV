@@ -8,8 +8,13 @@ import assert from 'node:assert/strict'
 const dataDir = await mkdtemp(resolve(tmpdir(), 'lanternfin-launcher-test-'))
 const env = { ...process.env, LANTERNFIN_HOME_DATA: dataDir, LANTERNFIN_HOME_PORT: '0', LANTERNFIN_HOME_MDNS: '0' }
 delete env.LANTERNFIN_HOME_ACCESS_ORIGIN
-const run = action => promisify(execFile)(process.execPath, ['home-server/cli.mjs', action, '--no-open'], { windowsHide: true, timeout: 30000, env })
+const run = (action, ...options) => promisify(execFile)(process.execPath, ['home-server/cli.mjs', action, '--no-open', ...options], { windowsHide: true, timeout: 30000, env })
 try {
+  assert.deepEqual(JSON.parse((await run('status', '--setup-json')).stdout), { running: false })
+  const wizard = JSON.parse((await run('start', '--setup-json')).stdout)
+  assert.ok(wizard.running)
+  assert.match(new URL(wizard.link).hash, /^#[\w-]{43}$/)
+  assert.equal(JSON.parse((await run('status', '--setup-json')).stdout).link, undefined)
   const started = await run('code')
   const link = output => new URL(/Sign-in link: (\S+)/.exec(output.stdout)[1])
   const invitation = link(started)

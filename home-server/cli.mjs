@@ -23,18 +23,18 @@ function build() {
   const result = spawnSync(process.platform === 'win32' ? 'cmd.exe' : 'pnpm', process.platform === 'win32' ? ['/d', '/s', '/c', 'pnpm exec astro build --outDir dist/home'] : ['exec', 'astro', 'build', '--outDir', 'dist/home'], { cwd: root, stdio: 'inherit', windowsHide: true, env: { ...process.env, PUBLIC_APP_MODE: 'standalone', XTREAM_TV_BUILD: '0' } })
   if (result.error || result.status !== 0) throw new Error('Build failed. Install Node.js 24 and pnpm, then run pnpm install in this folder.')
 }
-try {
+async function main() {
   if (Number(process.versions.node.split('.')[0]) < 24) throw new Error('Lanternfin Home needs Node.js 24 or later.')
   if (!['start', 'code', 'admin', 'stop', 'status'].includes(command)) throw new Error('Usage: node home-server/cli.mjs start|code|admin|stop|status [--rebuild] [--no-open]')
   let state = await running(), live
   if (state) try { live = await control(state, 'status') } catch { /* Stale runtime files are checked by the server lock. */ }
   if (command === 'stop') {
-    if (!live) { console.log('Lanternfin Home is already stopped. Your saved library is kept.'); process.exit(0) }
+    if (!live) { console.log('Lanternfin Home is already stopped. Your saved library is kept.'); return }
     await control(state, 'stop')
-    for (let i = 0; i < 40; i++) { await delay(200); try { await control(state, 'status') } catch { console.log('Lanternfin Home stopped. Your saved library is kept.'); process.exit(0) } }
+    for (let i = 0; i < 40; i++) { await delay(200); try { await control(state, 'status') } catch { console.log('Lanternfin Home stopped. Your saved library is kept.'); return } }
     throw new Error('The server is still shutting down. Run stop again to check; no unrelated processes were stopped.')
   }
-  if (command === 'status' && !live) { console.log(setupJSON ? '{"running":false}' : 'Lanternfin Home is stopped.'); process.exit(0) }
+  if (command === 'status' && !live) { console.log(setupJSON ? '{"running":false}' : 'Lanternfin Home is stopped.'); return }
   if (!live) {
     if (process.argv.includes('--rebuild') || !await stat(resolve(root, 'dist/home/index.html')).catch(() => null)) build()
     await mkdir(dataDir, { recursive: true, mode: 0o700 })
@@ -53,7 +53,7 @@ try {
     const {code} = await control(state, 'admin-code')
     if (!code) throw new Error('Restart Home to enable profile administration.')
     console.log(`On the profile picker, open Manage profiles, then Admin access.\n\n  Admin code: ${code}\n\nThis code works once within five minutes. Enter it only in your own paired browser.`)
-    process.exit(0)
+    return
   }
   const info = command === 'status' ? live : await control(state, 'code')
   if (command !== 'status' && !info.invite) throw new Error('Restart Lanternfin Home with stop and start to enable sign-in links.')
@@ -64,7 +64,7 @@ try {
     console.log(JSON.stringify({ running: true, address: localOrigin,
       link: info.invite ? info.publicLink || localOrigin + '/_home/join#' + info.invite : undefined,
       expires: info.invite ? info.codeExpires : undefined }))
-    process.exit(0)
+    return
   }
   console.log(`\nLanternfin Home\n  Address: ${localOrigin}/`)
   for (const ip of info.addresses) console.log(`  IP fallback: http://${ip}${suffix}/`)
@@ -92,4 +92,5 @@ try {
     const args = process.platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', address]] : process.platform === 'darwin' ? ['open', [address]] : ['xdg-open', [address]]
     const opener = spawn(args[0], args[1], { detached: true, stdio: 'ignore', windowsHide: true }); opener.on('error', () => {}); opener.unref()
   }
-} catch (error) { console.error(error.message); process.exitCode = 1 }
+}
+main().catch(error => { console.error(error.message); process.exitCode = 1 })
