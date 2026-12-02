@@ -28,6 +28,10 @@ On PC, iPhone, iPad or Mac, open the local address in a browser and play a title
 
 If a movie only shows **Browser default**, choose **Inspect file tracks**. Home uses ffprobe to read the audio formats, channel layouts, sample rates and subtitle formats. For progressive MP4s with byte-range support, Home can also serve the chosen audio track to a browser that lacks a track selector. This preserves the video and playback position without transcoding. File inspection opens a separate read from the provider.
 
+Home checks Matroska movies and episodes before starting playback. For DTS, TrueHD, or an unsupported Dolby audio track, the Home computer converts the selected track to AAC stereo. Choose another language or turn on PGS captions in **Playback tools → Tracks & quality**. Selecting a track or seeking can take a few seconds while Home prepares the new position. Compatible playback uses normal speed. For other inspected movies, **Use compatible audio** starts conversion manually. **Use original file** returns to direct playback.
+
+This uses the same FFmpeg installation and two-stream conversion limit as the LG app. The browser needs native HLS or Media Source Extensions. Rendering PGS captions or seeking through the conversion can require video encoding. The current encoder supports SDR for those operations.
+
 For silent playback, open **Audio diagnostics**. **Sample stream audio** observes three seconds of playback and reports the signal level and decoded audio bytes where the browser exposes them. **Play test tone** checks the browser output separately. **Copy report** includes playback settings, file formats, buffer state and recent events. Provider addresses and sign-in details are omitted.
 
 ## Network address

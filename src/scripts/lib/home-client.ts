@@ -47,14 +47,14 @@ async function transport(url: string, init: RequestInit): Promise<Response> {
   }
   return fetch(url, init)
 }
-export async function homeRequest(path: string, data?: unknown, connection = homeConnection()): Promise<any> {
+export async function homeRequest(path: string, data?: unknown, connection = homeConnection(), timeoutMs = 8000): Promise<any> {
   const base = homeHosted() ? location.origin : connection?.url
   if (!base) throw new Error('Connect to Lanternfin Home first.')
   const headers: Record<string, string> = { 'X-Lanternfin-Home': '1' }
   if (homeHosted() && activeViewer !== 'household') headers['X-Lanternfin-Viewer'] = activeViewer
   if (!homeHosted() && connection?.token) headers.Authorization = `Bearer ${connection.token}`
   if (data !== undefined) headers['Content-Type'] = 'application/json'
-  const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 8000)
+  const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const response = await transport(base + '/_home/' + path, { method: data === undefined ? 'GET' : 'POST', headers, body: data === undefined ? undefined : JSON.stringify(data), signal: controller.signal })
     const result = await response.json()

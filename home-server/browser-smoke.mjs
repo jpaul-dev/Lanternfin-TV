@@ -13,18 +13,20 @@ import { sourceKey } from '../shared/home-protocol.mjs'
 
 const dataDir = await mkdtemp(resolve(tmpdir(), 'lanternfin-browser-test-'))
 const media = process.env.LANTERNFIN_TEST_MEDIA
+const matroska = /\.mkv$/i.test(media || '')
+const extension = matroska && !process.env.LANTERNFIN_TEST_DISGUISED_MP4 ? 'mkv' : 'mp4'
 let mediaRequests = 0
 const provider = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://fixture')
-  if (url.pathname.endsWith('.mp4') && media) {
+  if (url.pathname.endsWith('.' + extension) && media) {
     mediaRequests++
     const size = (await stat(media)).size, range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '')
     const start = Number(range?.[1] || 0), end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1
-    res.writeHead(range ? 206 : 200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) })
+    res.writeHead(range ? 206 : 200, { 'Content-Type': matroska ? 'video/x-matroska' : 'video/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) })
     createReadStream(media, { start, end }).pipe(res); return
   }
   res.setHeader('Content-Type', 'application/json')
-  const movie = { stream_id: 42, name: 'Home sync test movie', stream_icon: '', category_id: '1', container_extension: 'mp4', rating: '8', added: '1760000000' }
+  const movie = { stream_id: 42, name: 'Home sync test movie', stream_icon: '', category_id: '1', container_extension: extension, rating: '8', added: '1760000000' }
   const action = url.searchParams.get('action')
   const data = !action ? { user_info: { auth: 1, status: 'Active', username: 'fixture', exp_date: '2100000000', max_connections: '5' }, server_info: { url: 'fixture', timezone: 'UTC' } }
     : action === 'get_vod_categories' ? [{ category_id: '1', category_name: 'Test movies' }]
@@ -43,7 +45,7 @@ app.store.sync([{ key: sourceRow, value: source, base: 0, op: 'fixture-source' }
 const base = `http://127.0.0.1:${app.server.address().port}`
 const browser = process.env.LANTERNFIN_TEST_BROWSER === 'webkit' ? await webkit.launch() : await chromium.launch({ channel: process.env.LANTERNFIN_TEST_BROWSER || 'msedge', headless: true })
 const errors = []
-try {
+async function checkHousehold() {
   const first = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 960 } }), second = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 412, height: 915 } })
   const a = await first.newPage(), b = await second.newPage()
   for (const page of [a, b]) {
@@ -71,7 +73,7 @@ try {
   await b.screenshot({ path: resolve(projectRoot, 'artifacts/home-smoke/phone.png') })
   // Same-origin authenticated relay supports byte ranges without provider CORS.
   if (media) {
-    const address = source.serverUrl + '/movie/fixture/test-only/42.mp4'
+    const address = source.serverUrl + '/movie/fixture/test-only/42.' + extension
     const u = new URL(address)
     const relayUrl = `/_home/media/http/${u.host}${u.pathname}`
     const result = await a.evaluate(async url => { const r = await fetch(url, { headers: { Range: 'bytes=0-1023' } }); return { status: r.status, bytes: (await r.arrayBuffer()).byteLength } }, relayUrl)
@@ -80,13 +82,49 @@ try {
     await b.getByText('Home sync test movie', { exact: true }).first().click()
     await b.getByText('A local fixture for testing household playback.', { exact: true }).waitFor()
     await b.locator('#movie-detail-play').click()
-    try { await b.waitForFunction(() => Array.from(document.querySelectorAll('video')).some(v => !v.paused && v.currentTime > 0 && v.readyState >= 2), null, { timeout: 12000 }) } catch (error) { await b.screenshot({ path: resolve(projectRoot, 'artifacts/home-smoke/playback-failed.png') }); console.error(await b.evaluate(() => ({ text: document.body.innerText.slice(-2000), video: Array.from(document.querySelectorAll('video')).map(v => ({ src: v.currentSrc, paused: v.paused, ready: v.readyState, error: v.error?.message })) })), errors); throw error }
+    const canConvert = !matroska || !(await b.evaluate(() => !document.createElement('video').canPlayType('application/vnd.apple.mpegurl') && typeof MediaSource === 'undefined' && typeof ManagedMediaSource === 'undefined'))
+    if (!canConvert) {
+      await b.locator('.lf-cinema').hover({position:{x:12,y:12}})
+      await b.getByRole('button',{name:/Playback tools/}).click()
+      await b.locator('[data-status]').filter({hasText:'This browser cannot play Home’s HLS audio conversion'}).waitFor()
+      assert.equal(app.compatibility.jobs.size,0)
+      assert.ok(await b.getByRole('button',{name:'Use original file'}).isVisible())
+      console.log('PASS: browser without HLS shows the compatibility limitation and original-file fallback.')
+      assert.deepEqual(errors, [])
+      return
+    }
+    try { await b.waitForFunction(() => Array.from(document.querySelectorAll('video')).some(v => !v.paused && v.currentTime > 0 && v.readyState >= 2), null, { timeout: matroska ? 75000 : 12000 }) } catch (error) { await b.screenshot({ path: resolve(projectRoot, 'artifacts/home-smoke/playback-failed.png') }); console.error(await b.evaluate(() => ({ text: document.body.innerText.slice(-2000), video: Array.from(document.querySelectorAll('video')).map(v => ({ type: v.currentSrc.split(/[?#]/)[0].split('.').pop(), paused: v.paused, ready: v.readyState, error: v.error?.message })) })), errors); throw error }
     await b.locator('.lf-cinema').hover({position:{x:12,y:12}})
     await b.getByRole('button', { name: /Playback tools/ }).click()
     const tools = b.getByRole('dialog', { name: 'Playback tools' })
     assert.match(await tools.getByLabel('Video quality').innerText(), /\d+ \u00d7 \d+/)
-    await tools.getByLabel('Playback speed').selectOption('1.25')
-    assert.equal(await b.locator('.lf-cinema video').evaluate(v => v.playbackRate), 1.25)
+    if (!matroska) {
+      await tools.getByLabel('Playback speed').selectOption('1.25')
+      assert.equal(await b.locator('.lf-cinema video').evaluate(v => v.playbackRate), 1.25)
+    }
+    if (matroska) {
+      const tracks = tools.getByLabel('Audio track')
+      const captions = tools.getByRole('combobox', {name:'Subtitles'})
+      const original = [...app.compatibility.jobs.values()][0]
+      assert.equal(original.status, 'ready')
+      assert.equal(original.info.audio.find(t => t.index === original.selection.audio).codec,'dts')
+      await tools.getByRole('button',{name:'Audio diagnostics'}).click()
+      await tools.getByRole('button',{name:'Sample stream audio'}).click()
+      await tools.getByText(/Playback advanced/).waitFor()
+      if (process.env.LANTERNFIN_TEST_SIGNAL) assert.match(await tools.locator('dl').innerText(), /Signal peak -?[\d.]+ dBFS/)
+      await tools.getByRole('button',{name:'Tracks & quality'}).click()
+      const position = await b.locator('[data-elapsed]').textContent()
+      assert.match(position, /0:3\d|0:4\d/)
+      const pick = original.info.audio.find(t => t.codec === 'ac3')
+      await tracks.selectOption(String(pick.index))
+      await b.waitForFunction(() => document.querySelector('[data-status]')?.textContent === 'Home AAC' && document.querySelector('.lf-cinema video')?.readyState >= 2, null,{timeout:55000})
+      assert.equal(original.selection.audio,pick.index)
+      if (original.info.subtitles.length) {
+        await captions.selectOption(String(original.info.subtitles[0].index))
+        await b.waitForFunction(() => document.querySelector('[data-status]')?.textContent === 'Home AAC · PGS captions' && document.querySelector('.lf-cinema video')?.readyState >= 2,null,{timeout:55000})
+        assert.equal(original.selection.subtitle,original.info.subtitles[0].index)
+      }
+    }
     if (process.env.LANTERNFIN_TEST_TRACKS) {
       await tools.getByRole('button', { name: 'Inspect file tracks' }).click()
       await tools.getByRole('button', { name: 'Inspect file tracks' }).waitFor({ state:'hidden', timeout:18000 })
@@ -144,6 +182,13 @@ try {
     await b.getByRole('button', { name: 'Go to time' }).click({ timeout: 5000 })
     await b.getByRole('textbox', { name: 'Go to time' }).fill('0:50')
     await b.getByRole('button', { name: 'Seek', exact: true }).click()
+    if (matroska) {
+      await b.waitForFunction(() => {
+        const v = document.querySelector('.lf-cinema video'), elapsed = document.querySelector('[data-elapsed]')
+        return v && !v.paused && v.readyState >= 2 && v.currentTime > .2 && /^0:5[0-9]$/.test(elapsed?.textContent || '')
+      },null,{timeout:55000})
+      assert.equal([...app.compatibility.jobs.values()][0].selection.position,50)
+    }
     await b.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem('xt_prefs') || '{}')).some(p => p.progVod?.['42']?.position > 40))
     await a.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem('xt_prefs') || '{}')).some(p => p.progVod?.['42']?.position > 40), null, { timeout: 15000 })
     await b.evaluate(() => document.querySelectorAll('video').forEach(v => v.pause()))
@@ -181,7 +226,8 @@ try {
   await b.getByRole('button', { name: 'Household', exact: true }).click()
   await b.waitForURL(base + '/')
   assert.deepEqual(errors, [])
-  console.log('PASS: two paired browsers, shared accounts, live progress sync, settings UI, responsive library' + (media ? ', media playback, seeking and progress round trip.' : '.'))
-} finally {
+  console.log('PASS: paired household browser integration checks completed.')
+}
+try { await checkHousehold() } finally {
   await browser.close(); await app.close(); provider.closeAllConnections(); await new Promise(done => provider.close(done)); await rm(dataDir, { recursive: true })
 }

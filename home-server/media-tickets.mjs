@@ -47,7 +47,10 @@ export class MediaTickets {
     if (!layout.tracks.some(t => t.id === track)) throw new Error('Track is unavailable.')
     return grant.root.replace(/\.[a-z0-9]+$/i, '.a' + track + '.mp4')
   }
-  release(id, token) { if (this.grants.get(id)?.token === token) this.grants.delete(id) }
+  release(id, token) {
+    const grant = this.grants.get(id)
+    if (grant && grant.token === token) { this.grants.delete(id); return grant }
+  }
   async serve(req, res, pathname, blocked) {
     const match = /^\/_home\/play\/([a-f0-9]{48})\/([a-f0-9]{32})(?:\.a(\d{1,10}))?\.[a-z0-9]{1,6}$/i.exec(pathname)
     const grant = match && this.grants.get(match[1])

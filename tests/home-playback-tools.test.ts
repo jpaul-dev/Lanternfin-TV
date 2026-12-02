@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { needsHomeAudio } from '../src/scripts/lib/home-movie-conversion'
 import { describe, expect, it, vi } from 'vitest'
 import { audioMenu, captionsMenu, qualityMenu, type HomePlayback } from '../src/scripts/lib/home-playback-tools'
 
@@ -45,5 +46,22 @@ describe('Home playback track choices', () => {
     const menu = captionsMenu(video(),p)
     menu.select('42'); menu.select('off')
     expect(instance.selectTextTrack.mock.calls).toEqual([[text],[null]])
+  })
+})
+
+describe('Home audio conversion routing', () => {
+  const file = (codec: string) => ({ container:'matroska', audio:[], subtitles:[], conversion:{
+    duration:180, video:{codec:'h264',hdr:false}, audio:[{index:1,codec,language:'eng',default:true}], subtitles:[],
+  } })
+  it('converts DTS even on browsers that claim generic MP4 DTS support', () => {
+    const el = video()
+    vi.spyOn(el,'canPlayType').mockReturnValue('probably')
+    expect(needsHomeAudio(file('dts'),el)).toBe(true)
+    expect(needsHomeAudio(file('aac'),el)).toBe(false)
+  })
+  it('uses the browser codec check for a default Dolby track', () => {
+    const el = video()
+    vi.spyOn(el,'canPlayType').mockImplementation(type => type.includes('ac-3') ? '' : 'probably')
+    expect(needsHomeAudio(file('ac3'),el)).toBe(true)
   })
 })

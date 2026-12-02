@@ -56,7 +56,7 @@ export class Compatibility {
     if (job.child) { const child = job.child; job.child = undefined; child.kill(); await Promise.race([new Promise(done => child.once('close', done)), pause(3000)]) }
   }
   async destroy(job) {
-    if (this.jobs.get(job.id) !== job) return
+    if (!job || this.jobs.get(job.id) !== job) return
     this.jobs.delete(job.id); job.epoch++; job.abort.abort(); await this.halt(job); await this.removeFolder(job.folder)
   }
   async close() { this.closed = true; clearInterval(this.sweeper); await Promise.all([...this.jobs.values()].map(job => this.destroy(job))) }
@@ -78,13 +78,26 @@ export class Compatibility {
     void this.probe(job)
     return this.snapshot(job)
   }
+  async browserSession(grant, device, owner) {
+    if (!grant.info?.conversion) throw publicError('Home could not determine the movie duration or tracks.')
+    if (!await this.available()) throw publicError('Install FFmpeg and ffprobe on the Home computer to use compatible audio.')
+    if (this.closed || !this.authorize(owner)) throw publicError('This Home session expired.')
+    const current = this.jobs.get(grant.job)
+    if (current) return this.snapshot(current)
+    if (this.jobs.size >= 2) throw publicError('Two Home conversions are already active. Stop one before starting another.')
+    const job = { id: id(), input: id(), device: device.id, owner, media: grant.media, info: grant.info.conversion,
+      seen: Date.now(), status: 'inspected', epoch: 0, abort: new AbortController() }
+    this.jobs.set(job.id, job)
+    grant.job = job.id
+    return this.snapshot(job)
+  }
   async inspectFile(path) {
     if (this.closed || (this.inspections || 0) >= 2) throw publicError('Home is busy inspecting media. Try again in a moment.')
     this.inspections = (this.inspections || 0) + 1
     try {
       const probe = await collect(this.ffprobe, ['-v', 'error', '-rw_timeout', '5000000', '-protocol_whitelist', 'http,tcp',
         '-format_whitelist', 'matroska,webm,mov,mpegts,avi,mp3,aac,flac,ogg', '-probesize', '4000000', '-analyzeduration', '3000000',
-        '-show_entries', 'format=format_name:stream=index,id,codec_type,codec_name,channels,channel_layout,sample_rate,bit_rate:stream_tags=language:stream_disposition=default', '-of', 'json', this.origin() + path], undefined, 12000)
+        '-show_entries', 'format=format_name,duration:stream=index,id,codec_type,codec_name,channels,channel_layout,sample_rate,bit_rate,width,height,pix_fmt,color_transfer,duration:stream_tags=language:stream_disposition=default,attached_pic', '-of', 'json', this.origin() + path], undefined, 12000)
       const {format, streams} = JSON.parse(probe)
       const safe = value => typeof value === 'string' && /^[a-z0-9_.()+ -]{1,36}$/i.test(value) ? value : null
       const number = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null
@@ -93,7 +106,11 @@ export class Compatibility {
         sampleRate: number(s.sample_rate), bitrate: number(s.bit_rate), language: /^[a-z]{2,3}$/i.test(s.tags?.language || '') ? s.tags.language : null, default: !!s.disposition?.default,
       }))
       const container = format.format_name.split(',').includes('mov') ? 'MP4' : safe(format.format_name.split(',')[0])
-      return { container, audio, subtitles: streams.filter(s => s.codec_type === 'subtitle').slice(0,64).map(s => safe(s.codec_name)) }
+      let conversion
+      if (container === 'matroska' || container === 'MP4') {
+        try { conversion = mediaInfo({ format, streams }) } catch { /* Inspection also supports files without a finite timeline. */ }
+      }
+      return { container, audio, conversion, subtitles: streams.filter(s => s.codec_type === 'subtitle').slice(0,64).map(s => safe(s.codec_name)) }
     } catch { throw publicError('Home could not inspect this file. Check that ffprobe is installed on the Home computer and that the provider allows a second read.') }
     finally { this.inspections-- }
   }

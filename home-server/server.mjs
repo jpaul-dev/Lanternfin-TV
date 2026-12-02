@@ -161,7 +161,7 @@ export async function startServer(options = {}) {
         try { return json(res, await compatibility.command(compat[1], compat[2], get ? undefined : await body(req), device, token)) }
         catch (error) { return json(res, { error: error.public ? error.message : 'Home compatibility request could not be completed.' }, 400) }
       }
-      if (['/_home/media-info', '/_home/media-audio'].includes(url.pathname) && req.method === 'POST') {
+      if (['/_home/media-info', '/_home/media-audio', '/_home/media-convert'].includes(url.pathname) && req.method === 'POST') {
         const { id, track } = await body(req)
         try {
           const grant = mediaTickets.owned(id, token)
@@ -170,12 +170,22 @@ export async function startServer(options = {}) {
             grant.inspectTask ??= compatibility.inspectFile(grant.root).finally(() => { delete grant.inspectTask })
             grant.info = await grant.inspectTask
           }
+          if (url.pathname.endsWith('/media-convert')) {
+            const session = await compatibility.browserSession(grant, device, token)
+            try { mediaTickets.owned(id, token) } catch (error) { await compatibility.destroy(compatibility.jobs.get(session.id)); throw error }
+            return json(res, session)
+          }
           return json(res, grant.info)
         } catch (error) { return json(res, { error: error.public ? error.message : 'This playback session or audio track is unavailable.' }, 400) }
       }
       if (url.pathname === '/_home/media-ticket' && req.method === 'POST') {
         const data = await body(req)
-        if (typeof data.release === 'string') { mediaTickets.release(data.release, token); return json(res, { ok: true }) }
+        if (typeof data.release === 'string') {
+          const grant = mediaTickets.release(data.release, token)
+          const job = grant && compatibility.jobs.get(grant.job)
+          if (job) await compatibility.destroy(job)
+          return json(res, { ok: true })
+        }
         return json(res, mediaTickets.issue(data.path, token))
       }
       if (url.pathname === '/_home/fetch' && req.method === 'POST') {

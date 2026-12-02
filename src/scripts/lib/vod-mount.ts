@@ -317,6 +317,7 @@ export async function mountVodPlayback(options: VodMountOptions): Promise<void> 
       src: preparedPlayback.playbackUrl,
       type: mime,
       isLive: false,
+      resumeSeconds: options.resumePos,
       subtitles: { sourceUrl: playSrc, mkvSession: preparedPlayback.mkvSession },
       audio: initialAudioSource,
     })

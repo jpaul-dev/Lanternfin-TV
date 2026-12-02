@@ -36,36 +36,41 @@ export function homePlayerControls(root: HTMLElement, video: HTMLVideoElement, p
     <div><button type="button">Cancel</button><button type="submit">Seek</button></div></form>`
   root.appendChild(dialog)
   const field = dialog.querySelector('input')!
+  const conversion = player.conversion
+  const time = () => conversion?.active ? conversion.position() : video.currentTime
+  const duration = () => conversion?.active ? conversion.duration() : video.duration
+  const paused = () => conversion?.active ? conversion.paused : video.paused
   function seek(target: number) {
+    if (conversion?.active) { conversion.seek(target); return }
     if (player.live() || !Number.isFinite(video.duration)) return
     video.currentTime = Math.min(video.duration, Math.max(0, target))
   }
   let dragging = false
   function render() {
-    const live = player.live(), finite = !live && Number.isFinite(video.duration) && video.duration > 0
+    const live = player.live(), finite = !live && Number.isFinite(duration()) && duration() > 0
     panel.dataset.live = String(live)
     text('[data-live]').hidden = !live
-    play.textContent = video.paused ? '▶' : 'Ⅱ'
-    play.setAttribute('aria-label', video.paused ? 'Play' : 'Pause')
+    play.textContent = paused() ? '▶' : 'Ⅱ'
+    play.setAttribute('aria-label', paused() ? 'Play' : 'Pause')
     for (const button of panel.querySelectorAll<HTMLButtonElement>('button:not([data-play])')) button.disabled = !finite
     slider.disabled = !finite
-    slider.max = String(finite ? Math.floor(video.duration) : 0)
-    if (!dragging) slider.value = String(video.currentTime || 0)
+    slider.max = String(finite ? Math.floor(duration()) : 0)
+    if (!dragging) slider.value = String(time() || 0)
     text('[data-elapsed]').textContent = clock(Number(slider.value))
-    text('[data-duration]').textContent = finite ? clock(video.duration) : '–:––'
+    text('[data-duration]').textContent = finite ? clock(duration()) : '–:––'
     slider.setAttribute('aria-valuetext', text('[data-elapsed]').textContent!)
-    slider.style.setProperty('--watched', (finite ? 100 * Number(slider.value) / video.duration : 0) + '%')
+    slider.style.setProperty('--watched', (finite ? 100 * Number(slider.value) / duration() : 0) + '%')
   }
-  play.onclick = () => { if (video.paused) void video.play().catch(() => {}); else video.pause() }
-  text('[data-back]').onclick = () => seek(video.currentTime - 10)
-  text('[data-forward]').onclick = () => seek(video.currentTime + 30)
-  text('[data-jump]').onclick = () => { field.setCustomValidity(''); field.value = clock(video.currentTime); dialog.showModal(); field.select() }
+  play.onclick = () => { if (conversion?.active) { if (paused()) conversion.play(); else conversion.pause(); render(); return }; if (paused()) void video.play().catch(() => {}); else video.pause() }
+  text('[data-back]').onclick = () => seek(time() - 10)
+  text('[data-forward]').onclick = () => seek(time() + 30)
+  text('[data-jump]').onclick = () => { field.setCustomValidity(''); field.value = clock(time()); dialog.showModal(); field.select() }
   dialog.querySelector('button')!.onclick = () => dialog.close()
   field.oninput = () => field.setCustomValidity('')
   dialog.querySelector('form')!.onsubmit = event => {
     event.preventDefault()
     const position = parseTime(field.value)
-    if (position === undefined || position > video.duration) { field.setCustomValidity('Enter a time from 0:00 to ' + clock(video.duration) + '.'); field.reportValidity(); return }
+    if (position === undefined || position > duration()) { field.setCustomValidity('Enter a time from 0:00 to ' + clock(duration()) + '.'); field.reportValidity(); return }
     seek(position); dialog.close()
   }
   dialog.onkeydown = event => event.stopPropagation()
@@ -73,7 +78,7 @@ export function homePlayerControls(root: HTMLElement, video: HTMLVideoElement, p
   slider.oninput = () => { dragging = true; render() }
   slider.onchange = () => { const position = Number(slider.value); dragging = false; seek(position); render() }
   slider.onblur = slider.onpointercancel = () => { dragging = false; render() }
-  const events = ['timeupdate','durationchange','emptied','playing','pause','loadedmetadata']
+  const events = ['timeupdate','durationchange','emptied','playing','pause','loadedmetadata','lf-timeline']
   for (const event of events) video.addEventListener(event, render)
   render()
   const tools = homePlayerMenu(root, video, player)

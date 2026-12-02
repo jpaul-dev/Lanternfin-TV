@@ -1,9 +1,13 @@
+import type { HomeMovieConversion, MovieInfo } from './home-movie-conversion'
 import type { AudioTrackSource } from './audio-tracks'
 import { labelAudioTracks } from './audio-tracks'
 import type { HlsSubtitleSource, SubtitleManager, SubtitleRegistrar } from './subtitle-tracks'
 import type { EngineEvent, EngineStats, ResolvedEngine } from './player-telemetry'
 
 export interface HomePlayback {
+  restoreOriginal?(): void
+  conversion?: HomeMovieConversion
+  initialFile?(): FileInfo | undefined
   live(): boolean
   source(): string | null
   engine(): ResolvedEngine | null
@@ -19,7 +23,7 @@ export interface FileAudio {
   trackId: number | null; language: string | null; codec: string | null; channels: number | null
   layout: string | null; sampleRate: number | null; bitrate: number | null; default: boolean
 }
-export interface FileInfo { container: string | null; audio: FileAudio[]; subtitles: (string | null)[] }
+export interface FileInfo { conversion?: MovieInfo; container: string | null; audio: FileAudio[]; subtitles: (string | null)[] }
 interface Choice { id: string; label: string; active: boolean }
 export interface Menu { choices: Choice[]; select(id: string): void }
 const empty = (): Menu => ({ choices: [], select() {} })
@@ -202,16 +206,21 @@ export function filePlayback(video: HTMLVideoElement, player: HomePlayback, chan
     } finally { if (!signal.aborted) { busy = false; changed() } }
   }
   return {
-    inspect, available: ticket, get info() { return file }, get busy() { return busy }, get message() { return message },
+    inspect, available: ticket, get info() { return file ?? player.initialFile?.() },
+    convert() {
+      const info = file ?? player.initialFile?.(), id = ticket()
+      if (id && info?.conversion) player.conversion?.start(info, id, video.currentTime, !video.paused)
+    }, get busy() { return busy }, get message() { return message },
     menu(): Menu {
-      if (!file?.audio.length) return empty()
-      const choices = labelAudioTracks(file.audio.map((track,i) => ({
+      const info = file ?? player.initialFile?.()
+      if (!info?.audio.length) return empty()
+      const choices = labelAudioTracks(info.audio.map((track,i) => ({
         id: String(track.trackId ?? i), language: track.language,
         name: [track.codec?.toUpperCase(), track.layout || (track.channels && track.channels + ' ch')].filter(Boolean).join(' · '),
         active: String(track.trackId) === selected,
       })))
       if (choices.length === 1) return { choices, select() {} }
-      if (file.container !== 'MP4' || file.audio.some(t => !t.trackId)) return empty()
+      if (info.container !== 'MP4' || info.audio.some(t => !t.trackId)) return empty()
       return { choices: [{ id: 'default', label: 'Browser default', active: selected === 'default' }, ...choices],
         select: id => { void switchTrack(id) } }
     },

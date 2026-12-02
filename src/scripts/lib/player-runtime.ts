@@ -1,3 +1,5 @@
+import { homeMovieConversion, needsHomeAudio, hasMatroskaHeader } from './home-movie-conversion'
+import type { FileInfo } from './home-playback-tools'
 import { homeHosted, homeMediaUrl, homeRequest } from "./home-client"
 import { homePlayerControls } from "./home-player-controls"
 // Unified mount surface for the playback backends; the external MPV/VLC ones are desktop only.
@@ -60,7 +62,7 @@ export interface DrmOptions {
 
 export interface VjsLikeHandle {
   /** `isLive` defaults to true; pass false for a finite/seekable (catch-up) source. `durationSeconds` seeds duration when the container reports none (raw TS); `timelineOffsetSeconds` places a mid-programme remount on its timeline. `subtitles` opts a progressive MP4 source into embedded tx3g-subtitle extraction, or a `mkvSession` into push-mode subtitles from the MKV tee-proxy. `audio` backs track switching for engines with none (mpegts.js/native). */
-  src(opts: { src: string; type: string; drm?: DrmOptions | null; isLive?: boolean; durationSeconds?: number; timelineOffsetSeconds?: number; subtitles?: { sourceUrl: string; mkvSession?: import("@/scripts/lib/vod-proxy.js").MkvSubtitleSession | null } | null; audio?: AudioTrackSource | null; preferNativeHls?: boolean }): void
+  src(opts: { src: string; type: string; homeFile?: FileInfo; resumeSeconds?: number; drm?: DrmOptions | null; isLive?: boolean; durationSeconds?: number; timelineOffsetSeconds?: number; subtitles?: { sourceUrl: string; mkvSession?: import("@/scripts/lib/vod-proxy.js").MkvSubtitleSession | null } | null; audio?: AudioTrackSource | null; preferNativeHls?: boolean }): void
   /** Wires a caller-supplied audio track source into the current mount without remounting; a no-op on engines/mounts that don't use caller-supplied tracks (e.g. hls.js/shaka, which source their own). Lets background VOD audio-track discovery attach a switcher after the source is already playing. */
   setAudioSource?(source: AudioTrackSource | null): void
   play(): Promise<unknown> | void
@@ -2394,9 +2396,22 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   const audioControl = attachArtplayerAudioControl(art, t)
   const hlsSubtitleControl = attachArtplayerHlsSubtitleControl(art, t)
 
+  let initialFile: FileInfo | undefined
+  let restoreOriginal: (() => void) | undefined
+  let restoreMetadata: (() => void) | undefined
+  const conversion = homeHosted() ? homeMovieConversion(art.video, url => {
+    attachHlsToVideo(Hls, art.video, url, codecState, { get: () => activeHls, set: handle => { activeHls = handle } },
+      () => conversion?.failed(), telemetry, /Apple/i.test(navigator.vendor))
+  }, () => {
+    destroyArtEngines()
+    art.video.pause()
+    art.video.removeAttribute('src')
+    art.video.load()
+  }, message => { if (message) art.notice.show = message }, () => Hls.isSupported() || !!art.video.canPlayType('application/vnd.apple.mpegurl')) : undefined
   const homeControls = homeHosted() ? homePlayerControls(container, art.video, {
     live: () => pendingIsLive,
     source: () => pendingSrc,
+    conversion, initialFile: () => initialFile, restoreOriginal: () => restoreOriginal?.(),
     audio: () => audioControl.getSource(),
     hlsCaptions: () => hlsSubtitleControl.getSource(),
     captions: subtitleManager, registrar,
@@ -2407,6 +2422,8 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   }) : undefined
 
   art.on("destroy", () => {
+    if (restoreMetadata) art.video.removeEventListener('loadedmetadata',restoreMetadata)
+    conversion?.dispose()
     homeControls?.dispose()
     destroyArtEngines()
     subtitleManager.detach()
@@ -2468,8 +2485,25 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   }
 
   const handle: VjsLikeHandle = {
-    src({ src, type, drm, isLive, durationSeconds, timelineOffsetSeconds, subtitles, audio, preferNativeHls }) {
+    src(options) {
+      let { src } = options
+      const {type, homeFile, resumeSeconds, drm, isLive, durationSeconds, timelineOffsetSeconds, subtitles, audio, preferNativeHls} = options
+      if (restoreMetadata) art.video.removeEventListener('loadedmetadata',restoreMetadata)
+      restoreOriginal = () => {
+        if (!conversion?.active) return
+        const at = conversion.position(), playing = !conversion.paused, inspected = conversion.info
+        // Reuse the existing grant. The public src wrapper would release it.
+        mountSource({ ...options, homeFile: undefined })
+        initialFile = inspected
+        restoreMetadata = () => {
+          if (Number.isFinite(art.video.duration)) art.video.currentTime = Math.min(art.video.duration, at)
+          if (playing) void art.video.play().catch(() => {})
+        }
+        art.video.addEventListener('loadedmetadata',restoreMetadata,{once:true})
+      }
       src = homeMediaUrl(src, { "user-agent": getUserAgent() || DEFAULT_BROWSER_UA })
+      conversion?.reset()
+      initialFile = homeFile
       homeControls?.reset()
       pendingSrc = src
       pendingPreferNativeHls = !!preferNativeHls
@@ -2489,6 +2523,17 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
         art.type = "mpd"
         art.url = src
         return
+      }
+      if (conversion && homeFile && !pendingIsLive && !drm && needsHomeAudio(homeFile, art.video)) {
+        const ticket = /^\/_home\/play\/([a-f0-9]{48})\//.exec(new URL(src,location.href).pathname)?.[1]
+        if (ticket) {
+          setSubtitleSource(null)
+          audioControl.setSource(null); hlsSubtitleControl.setSource(null)
+          const resume = resumeSeconds || 0
+          const duration = homeFile.conversion?.duration || 0
+          conversion.start(homeFile, ticket, duration && resume / duration < .95 ? resume : 0, false)
+          return
+        }
       }
       const hint = streamKindHint(src, type)
       // ts/native lack engine audio switching; MKV subs come from the tee, not the container.
@@ -2541,13 +2586,15 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
         })
     },
     play() {
+      if (conversion?.active) { conversion.play(); return }
       return art.play()
     },
     pause() {
+      if (conversion?.active) { conversion.pause(); return }
       art.pause()
     },
     paused() {
-      return art.video?.paused ?? true
+      return conversion?.active ? conversion.paused : art.video?.paused ?? true
     },
     muted(value) {
       if (value === undefined) return art.muted
@@ -2559,6 +2606,8 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
       if (pendingUsesCallerSuppliedTracks) audioControl.setSource(source)
     },
     reset() {
+      if (restoreMetadata) art.video.removeEventListener('loadedmetadata',restoreMetadata)
+      restoreOriginal = undefined; conversion?.reset(); initialFile = undefined
       homeControls?.reset()
       pendingSrc = null
       pendingAudioSource = null
@@ -2578,10 +2627,12 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
       try { art.destroy(false) } catch {}
     },
     duration() {
+      if (conversion?.active) return conversion.duration()
       const dur = art.duration
       return Number.isFinite(dur) ? dur : 0
     },
     currentTime(value) {
+      if (conversion?.active) { if (value !== undefined) conversion.seek(value); return conversion.position() }
       if (value === undefined) return art.currentTime || 0
       art.currentTime = value
       return value
@@ -2626,6 +2677,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
       return telemetry.subscribe(listener)
     },
   }
+  const mountSource = handle.src.bind(handle)
   return handle
 }
 
@@ -3034,12 +3086,22 @@ function wireHomePlayback(handle: VjsLikeHandle) {
       originalSrc(options); return
     }
     const epoch = generation
-    opening = homeRequest('media-ticket', { path: url.pathname + url.search }).then(grant => {
+    opening = homeRequest('media-ticket', { path: url.pathname + url.search }).then(async grant => {
       if (epoch !== generation) { release(grant.id); return }
       ticket = grant.id
       const subtitles = options.subtitles?.sourceUrl === options.src && !options.subtitles?.mkvSession
         ? { ...options.subtitles, sourceUrl: grant.url } : options.subtitles
-      originalSrc({ ...options, subtitles, src: new URL(grant.url, location.origin).href })
+      let homeFile: FileInfo | undefined
+      const path = new URL(grant.url,location.origin).pathname
+      if (options.isLive === false && !options.drm && !/\.(?:m3u8|mpd|ts)$/i.test(path)) {
+        const matroska = /\.mkv$/i.test(path) || /matroska/i.test(options.type) || await hasMatroskaHeader(grant.url)
+        if (epoch !== generation) return
+        if (matroska) {
+          try { homeFile = await homeRequest('media-info', { id: grant.id }, undefined, 15000) } catch { /* Direct playback stays available when inspection fails. */ }
+          if (epoch !== generation) return
+        }
+      }
+      originalSrc({ ...options, subtitles, homeFile, src: new URL(grant.url, location.origin).href })
     }).catch(() => {
       if (epoch === generation) originalSrc(options)
     }).finally(() => { if (epoch === generation) opening = undefined })
