@@ -1,4 +1,5 @@
 import { openTVHomeSignin } from "../src/scripts/lib/tv-home-signin"
+import { homeEnabled } from "../src/scripts/lib/home-client"
 import { syncTVHomeSources } from "./home-sync"
 import { homeCompatibilityPlayer } from './home-player'
 import './compatibility'
@@ -1887,6 +1888,7 @@ window.dispatchEvent(new Event('lanternfin-ready'))
 
 $('settings-home-sync').onclick = () => openTVHomeSignin(__TV_TARGET__)
 async function refreshSharedHome() {
+  if (homeEnabled()) button('phone-setup').textContent = 'Connected to Home'
   try { await syncTVHomeSources(); renderProfiles(); library?.syncHomeProgress() } catch { /* Existing sources remain available offline. */ }
 }
 void refreshSharedHome()
