@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
 import { mkdir, readFile, stat, rm } from 'node:fs/promises'
-import { createReadStream, existsSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { relay } from './relay.mjs'
+import { relay, serveMediaFile } from './relay.mjs'
 import { mediaInfo, streamSelection, conversionArgs } from './media-plan.mjs'
 
 const id = () => randomBytes(24).toString('hex')
@@ -77,6 +77,25 @@ export class Compatibility {
     this.jobs.set(job.id, job)
     void this.probe(job)
     return this.snapshot(job)
+  }
+  async inspectFile(path) {
+    if (this.closed || (this.inspections || 0) >= 2) throw publicError('Home is busy inspecting media. Try again in a moment.')
+    this.inspections = (this.inspections || 0) + 1
+    try {
+      const probe = await collect(this.ffprobe, ['-v', 'error', '-rw_timeout', '5000000', '-protocol_whitelist', 'http,tcp',
+        '-format_whitelist', 'matroska,webm,mov,mpegts,avi,mp3,aac,flac,ogg', '-probesize', '4000000', '-analyzeduration', '3000000',
+        '-show_entries', 'format=format_name:stream=index,id,codec_type,codec_name,channels,channel_layout,sample_rate,bit_rate:stream_tags=language:stream_disposition=default', '-of', 'json', this.origin() + path], undefined, 12000)
+      const {format, streams} = JSON.parse(probe)
+      const safe = value => typeof value === 'string' && /^[a-z0-9_.()+ -]{1,36}$/i.test(value) ? value : null
+      const number = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null
+      const audio = streams.filter(s => s.codec_type === 'audio').slice(0,64).map(s => ({
+        trackId: number(s.id), codec: safe(s.codec_name), channels: number(s.channels), layout: safe(s.channel_layout),
+        sampleRate: number(s.sample_rate), bitrate: number(s.bit_rate), language: /^[a-z]{2,3}$/i.test(s.tags?.language || '') ? s.tags.language : null, default: !!s.disposition?.default,
+      }))
+      const container = format.format_name.split(',').includes('mov') ? 'MP4' : safe(format.format_name.split(',')[0])
+      return { container, audio, subtitles: streams.filter(s => s.codec_type === 'subtitle').slice(0,64).map(s => safe(s.codec_name)) }
+    } catch { throw publicError('Home could not inspect this file. Check that ffprobe is installed on the Home computer and that the provider allows a second read.') }
+    finally { this.inspections-- }
   }
   async probe(job) {
     try {
@@ -164,10 +183,7 @@ export class Compatibility {
       const manifest = (await readFile(file, 'utf8')).replace('#EXTM3U', '#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES')
       res.setHeader('Content-Type', 'application/vnd.apple.mpegurl'); res.end(req.method === 'HEAD' ? undefined : manifest)
     } else {
-      const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), start = Number(range?.[1] || 0), end = range?.[2] ? Math.min(Number(range[2]), info.size - 1) : info.size - 1
-      if (start > end || start >= info.size) { res.writeHead(416); res.end(); return true }
-      res.writeHead(range ? 206 : 200, { 'Content-Type': 'video/mp2t', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${info.size}` } : {}) })
-      if (req.method === 'HEAD') res.end(); else { const stream = createReadStream(file, { start, end }); res.on('close', () => stream.destroy()); stream.on('error', () => res.destroy()).pipe(res) }
+      serveMediaFile(req, res, file, info.size, 'video/mp2t')
     }
     return true
   }

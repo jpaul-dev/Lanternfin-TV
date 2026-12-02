@@ -2379,23 +2379,35 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   // Matches mountVideoJs's default (preload: options.preload ?? "auto"); art.video isn't
   // guaranteed to exist synchronously, so fall back to the ready hook the same way
   // installSubtitleControl does below.
-  const removeHomeControls = homeHosted() ? homePlayerControls(container, art.video, () => pendingIsLive) : undefined
   const applyPreload = () => {
     if (art.video) art.video.preload = (options.preload ?? "auto") as HTMLVideoElement["preload"]
   }
   if (art.isReady) applyPreload()
   else art.on("ready", applyPreload)
 
+  const registrar = createNativeTrackRegistrar(() => art.video ?? null)
   const subtitleManager = createSubtitleManager({
-    registrar: createNativeTrackRegistrar(() => art.video ?? null),
+    registrar,
     getCurrentTime: () => art.currentTime || 0,
     onTracksReady: (tracks, activeIndex) => installSubtitleControl(tracks, activeIndex),
   })
   const audioControl = attachArtplayerAudioControl(art, t)
   const hlsSubtitleControl = attachArtplayerHlsSubtitleControl(art, t)
 
+  const homeControls = homeHosted() ? homePlayerControls(container, art.video, {
+    live: () => pendingIsLive,
+    source: () => pendingSrc,
+    audio: () => audioControl.getSource(),
+    hlsCaptions: () => hlsSubtitleControl.getSource(),
+    captions: subtitleManager, registrar,
+    engine: resolveEngine,
+    stats: telemetry.snapshot,
+    events: telemetry.subscribe,
+    codecs: () => codecState,
+  }) : undefined
+
   art.on("destroy", () => {
-    removeHomeControls?.()
+    homeControls?.dispose()
     destroyArtEngines()
     subtitleManager.detach()
     audioControl.dispose()
@@ -2417,7 +2429,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
     activeIndex = -1,
   ): void {
     removeSubtitleControl()
-    if (!tracks.length) return
+    if (homeHosted() || !tracks.length) return
     const add = () => {
       try {
         art.controls.add({
@@ -2458,6 +2470,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   const handle: VjsLikeHandle = {
     src({ src, type, drm, isLive, durationSeconds, timelineOffsetSeconds, subtitles, audio, preferNativeHls }) {
       src = homeMediaUrl(src, { "user-agent": getUserAgent() || DEFAULT_BROWSER_UA })
+      homeControls?.reset()
       pendingSrc = src
       pendingPreferNativeHls = !!preferNativeHls
       pendingDrm = drm ?? null
@@ -2546,6 +2559,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
       if (pendingUsesCallerSuppliedTracks) audioControl.setSource(source)
     },
     reset() {
+      homeControls?.reset()
       pendingSrc = null
       pendingAudioSource = null
       pendingUsesCallerSuppliedTracks = false
@@ -3023,7 +3037,9 @@ function wireHomePlayback(handle: VjsLikeHandle) {
     opening = homeRequest('media-ticket', { path: url.pathname + url.search }).then(grant => {
       if (epoch !== generation) { release(grant.id); return }
       ticket = grant.id
-      originalSrc({ ...options, src: new URL(grant.url, location.origin).href })
+      const subtitles = options.subtitles?.sourceUrl === options.src && !options.subtitles?.mkvSession
+        ? { ...options.subtitles, sourceUrl: grant.url } : options.subtitles
+      originalSrc({ ...options, subtitles, src: new URL(grant.url, location.origin).href })
     }).catch(() => {
       if (epoch === generation) originalSrc(options)
     }).finally(() => { if (epoch === generation) opening = undefined })

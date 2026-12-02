@@ -1,10 +1,12 @@
 import { randomBytes, createHmac } from 'node:crypto'
+import { readAudioLayout, audioFilter } from './mp4-audio.mjs'
 import { mediaRequest, mediaPath, relay } from './relay.mjs'
 
 // Native media processes can issue range and playlist requests without browser
 // cookies. Each grant names one title and the children found in its playlists.
 export class MediaTickets {
   grants = new Map()
+  layoutReads = 0
   constructor(authorize) { this.authorize = authorize }
   issue(path, token) {
     const media = mediaRequest(path)
@@ -14,7 +16,9 @@ export class MediaTickets {
     const id = randomBytes(24).toString('hex')
     const grant = { id, token, context: media.context, children: new Map(), expires: now + 4 * 3600000 }
     this.grants.set(id, grant)
-    return { id, url: this.address(grant, media.url) }
+    grant.root = this.address(grant, media.url)
+    grant.media = media
+    return { id, url: grant.root }
   }
   address(grant, raw) {
     const url = new URL(raw)
@@ -24,12 +28,34 @@ export class MediaTickets {
     const ext = /\.([a-z0-9]{1,6})$/i.exec(url.pathname)?.[1] || 'media'
     return `/_home/play/${grant.id}/${key}.${ext}`
   }
+  owned(id, token) {
+    const grant = this.grants.get(id)
+    if (!grant || grant.token !== token || grant.expires < Date.now() || !this.authorize(token)) throw new Error('Expired playback session.')
+    return grant
+  }
+  async audioAddress(grant, track, blocked) {
+    if (!Number.isSafeInteger(track) || !grant.info?.audio.some(a => a.trackId === track) || grant.info.container !== 'MP4') throw new Error('Unknown audio track.')
+    if (!grant.layout && !grant.layoutTask) {
+      if (this.layoutReads >= 2) throw new Error('Home is busy reading file tracks.')
+      this.layoutReads++
+      grant.layoutTask = readAudioLayout(grant.media, blocked)
+        .then(layout => { grant.layout = layout })
+        .finally(() => { delete grant.layoutTask; this.layoutReads-- })
+    }
+    await grant.layoutTask
+    const layout = grant.layout
+    if (!layout.tracks.some(t => t.id === track)) throw new Error('Track is unavailable.')
+    return grant.root.replace(/\.[a-z0-9]+$/i, '.a' + track + '.mp4')
+  }
   release(id, token) { if (this.grants.get(id)?.token === token) this.grants.delete(id) }
   async serve(req, res, pathname, blocked) {
-    const match = /^\/_home\/play\/([a-f0-9]{48})\/([a-f0-9]{32})\.[a-z0-9]{1,6}$/i.exec(pathname)
+    const match = /^\/_home\/play\/([a-f0-9]{48})\/([a-f0-9]{32})(?:\.a(\d{1,10}))?\.[a-z0-9]{1,6}$/i.exec(pathname)
     const grant = match && this.grants.get(match[1])
     const raw = grant?.children.get(match[2])
-    if (!raw || grant.expires < Date.now() || !this.authorize(grant.token) || !['GET','HEAD'].includes(req.method)) {
+    const audio = match?.[3] ? Number(match[3]) : null
+    const rootKey = grant?.root.split('/').pop().split('.')[0]
+    const allowedAudio = audio === null || match[2] === rootKey && grant.layout?.tracks.some(t => t.id === audio)
+    if (!raw || !allowedAudio || grant.expires < Date.now() || !this.authorize(grant.token) || !['GET','HEAD'].includes(req.method)) {
       res.writeHead(403); res.end(); return
     }
     grant.expires = Date.now() + 4 * 3600000
@@ -37,6 +63,6 @@ export class MediaTickets {
     // A playlist has to be rewritten in full. Segments and progressive video
     // keep the native player's byte ranges for seeking.
     if (req.headers.range && !/\.m3u8(?:[?#]|$)/i.test(raw)) headers.range = req.headers.range
-    await relay(req,res,raw,{ method:req.method, headers },true,blocked,grant.context,child => this.address(grant,child))
+    await relay(req,res,raw,{ method:req.method, headers },true,blocked,grant.context,child => this.address(grant,child), audio === null ? undefined : response => audioFilter(grant.layout, audio, response))
   }
 }

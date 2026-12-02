@@ -7,7 +7,7 @@ import { networkInterfaces, homedir } from 'node:os'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { HomeStore } from './store.mjs'
-import { mediaRequest, relay } from './relay.mjs'
+import { mediaRequest, relay, serveMediaFile } from './relay.mjs'
 import { Compatibility } from './compatibility.mjs'
 import { MediaTickets } from './media-tickets.mjs'
 
@@ -106,6 +106,11 @@ export async function startServer(options = {}) {
       if (req.method === 'OPTIONS') { res.writeHead(204); return res.end() }
       const url = new URL(req.url, host)
       const blocked = ['127.0.0.1', ...localAddresses()].map(ip => `${ip}:${port}`)
+      // The native audio process may omit cookies. This fixed test tone contains no household data.
+      if (url.pathname === '/_home/audio-check.m4a' && ['GET','HEAD'].includes(req.method)) {
+        const file = resolve(here, 'audio-check.m4a')
+        return serveMediaFile(req, res, file, (await stat(file)).size, 'audio/mp4')
+      }
       if (url.pathname.startsWith('/_home/play/')) return await mediaTickets.serve(req, res, url.pathname, blocked)
       if (await compatibility.route(req, res, url.pathname)) return
       if (url.pathname === '/_home/control' && req.method === 'POST') {
@@ -155,6 +160,18 @@ export async function startServer(options = {}) {
         if (req.method !== (get ? 'GET' : 'POST')) return json(res, { error: 'Method not allowed.' }, 405)
         try { return json(res, await compatibility.command(compat[1], compat[2], get ? undefined : await body(req), device, token)) }
         catch (error) { return json(res, { error: error.public ? error.message : 'Home compatibility request could not be completed.' }, 400) }
+      }
+      if (['/_home/media-info', '/_home/media-audio'].includes(url.pathname) && req.method === 'POST') {
+        const { id, track } = await body(req)
+        try {
+          const grant = mediaTickets.owned(id, token)
+          if (url.pathname.endsWith('/media-audio')) return json(res, { url: await mediaTickets.audioAddress(grant, track, blocked) })
+          if (!grant.info) {
+            grant.inspectTask ??= compatibility.inspectFile(grant.root).finally(() => { delete grant.inspectTask })
+            grant.info = await grant.inspectTask
+          }
+          return json(res, grant.info)
+        } catch (error) { return json(res, { error: error.public ? error.message : 'This playback session or audio track is unavailable.' }, 400) }
       }
       if (url.pathname === '/_home/media-ticket' && req.method === 'POST') {
         const data = await body(req)

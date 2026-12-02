@@ -164,6 +164,14 @@ test('native playback can fetch only issued HLS children and loses access on rev
   try {
     assert.equal((await post(data)).status,401)
     const grant = await (await post(data,owner.token)).json()
+    for (const endpoint of ['media-info', 'media-audio']) {
+      const check = token => fetch(base + '/_home/' + endpoint, { method:'POST',
+        headers:{ 'Content-Type':'application/json', 'X-Lanternfin-Home':'1', ...(token && { Authorization:'Bearer ' + token }) },
+        body:JSON.stringify({ id:grant.id, track:3 }) })
+      assert.equal((await check()).status, 401)
+      assert.equal((await check(other.token)).status, 400)
+    }
+    assert.equal((await fetch(base + grant.url.replace('.m3u8','.a3.mp4'))).status, 403)
     const manifest = await (await fetch(base+grant.url,{headers:{Range:'bytes=0-'}})).text()
     assert.match(manifest, /#EXTM3U/)
     const child = manifest.trim().split('\n').at(-1)

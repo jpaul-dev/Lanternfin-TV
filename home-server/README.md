@@ -24,7 +24,11 @@ After pairing a browser, choose a viewer on **Who’s watching?** Use **Switch p
 
 Offline changes are queued on the device. The server merges records per title and viewer. If another device changed the same title after the offline device last synced, the newer shared record is kept and the status reports the conflict. Deliberate removal of a resume point is synchronized as a deletion. Downloads and local playlist files stay on the device. M3U sources are shared, but M3U progress is not mapped across the different app catalogs.
 
-On PC, iPhone, iPad or Mac, open the local address in a browser and play a title from Movies, Series or Live TV. In the default web player, tap or hover over the video for controls. For movies and episodes, drag the timeline, skip back ten seconds or ahead thirty, or select **Go to time** and enter a timestamp such as `12:34`. The audio, subtitle and fullscreen controls remain available where the stream and browser support them.
+On PC, iPhone, iPad or Mac, open the local address in a browser and play a title from Movies, Series or Live TV. In the default web player, tap or hover over the video for controls. For movies and episodes, drag the timeline, skip back ten seconds or ahead thirty, or select **Go to time** and enter a timestamp such as `12:34`. Open **Playback tools → Tracks & quality** to choose audio and subtitles, see the current resolution, or change playback speed. Adaptive streams also offer manual quality when the playback engine exposes multiple renditions.
+
+If a movie only shows **Browser default**, choose **Inspect file tracks**. Home uses ffprobe to read the audio formats, channel layouts, sample rates and subtitle formats. For progressive MP4s with byte-range support, Home can also serve the chosen audio track to a browser that lacks a track selector. This preserves the video and playback position without transcoding. File inspection opens a separate read from the provider.
+
+For silent playback, open **Audio diagnostics**. **Sample stream audio** observes three seconds of playback and reports the signal level and decoded audio bytes where the browser exposes them. **Play test tone** checks the browser output separately. **Copy report** includes playback settings, file formats, buffer state and recent events. Provider addresses and sign-in details are omitted.
 
 ## Network address
 

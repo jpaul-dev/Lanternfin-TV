@@ -6,6 +6,8 @@ import { createReadStream } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { startServer, localAddresses, projectRoot } from './server.mjs'
 import { sourceKey } from '../shared/home-protocol.mjs'
 
@@ -79,6 +81,65 @@ try {
     await b.getByText('A local fixture for testing household playback.', { exact: true }).waitFor()
     await b.locator('#movie-detail-play').click()
     try { await b.waitForFunction(() => Array.from(document.querySelectorAll('video')).some(v => !v.paused && v.currentTime > 0 && v.readyState >= 2), null, { timeout: 12000 }) } catch (error) { await b.screenshot({ path: resolve(projectRoot, 'artifacts/home-smoke/playback-failed.png') }); console.error(await b.evaluate(() => ({ text: document.body.innerText.slice(-2000), video: Array.from(document.querySelectorAll('video')).map(v => ({ src: v.currentSrc, paused: v.paused, ready: v.readyState, error: v.error?.message })) })), errors); throw error }
+    await b.locator('.lf-cinema').hover({position:{x:12,y:12}})
+    await b.getByRole('button', { name: /Playback tools/ }).click()
+    const tools = b.getByRole('dialog', { name: 'Playback tools' })
+    assert.match(await tools.getByLabel('Video quality').innerText(), /\d+ \u00d7 \d+/)
+    await tools.getByLabel('Playback speed').selectOption('1.25')
+    assert.equal(await b.locator('.lf-cinema video').evaluate(v => v.playbackRate), 1.25)
+    if (process.env.LANTERNFIN_TEST_TRACKS) {
+      await tools.getByRole('button', { name: 'Inspect file tracks' }).click()
+      await tools.getByRole('button', { name: 'Inspect file tracks' }).waitFor({ state:'hidden', timeout:18000 })
+      const audio = tools.getByLabel('Audio track')
+      const choices = await audio.locator('option').evaluateAll(opts => opts.map(o => ({ value:o.value, label:o.textContent })))
+      const spanish = choices.find(o => /spanish|spa|espa\u00f1ol/i.test(o.label))
+      assert.ok(spanish, JSON.stringify(choices))
+      const before = await b.locator('.lf-cinema video').evaluate(v => v.currentTime)
+      await audio.selectOption(spanish.value)
+      await b.waitForFunction(value => {
+        const v = document.querySelector('.lf-cinema video'), select = document.querySelector('[data-audio]')
+        return !select.disabled && select.value === value && !v.paused && v.readyState >= 2
+      }, spanish.value)
+      const after = await b.locator('.lf-cinema video').evaluate(v => ({ time:v.currentTime, rate:v.playbackRate, seeking:v.seeking, variant:/\.a\d+\.mp4$/.test(v.currentSrc) }))
+      assert.ok(after.time >= before - 1 && after.rate === 1.25, JSON.stringify({before,after}))
+      const selectedUrl = await b.locator('.lf-cinema video').evaluate(v => v.currentSrc)
+      if (/\.a\d+\.mp4$/.test(selectedUrl)) {
+        const { stdout } = await promisify(execFile)(process.env.LANTERNFIN_HOME_FFPROBE || 'ffprobe', ['-v', 'error',
+          '-show_entries', 'stream=codec_type:stream_tags=language', '-of', 'json', selectedUrl], { windowsHide:true, timeout:15000 })
+        const { streams } = JSON.parse(stdout)
+        assert.deepEqual(streams.filter(s => s.codec_type === 'audio').map(s => s.tags.language), ['spa'])
+        assert.equal(streams.filter(s => s.codec_type === 'video').length, 1)
+        assert.equal(streams.filter(s => s.codec_type === 'subtitle').length, 2)
+      } else {
+        assert.ok(await b.locator('.lf-cinema video').evaluate(v => [...v.audioTracks].some(t => t.enabled && /^(spa|es)$/i.test(t.language))))
+      }
+      const captions = tools.getByRole('combobox', { name:'Subtitles' })
+      await captions.selectOption({ index: 1 })
+      await b.waitForFunction(() => [...document.querySelector('.lf-cinema video').textTracks].some(t => t.kind === 'subtitles' && t.mode === 'showing'))
+      await captions.selectOption('off')
+      await b.waitForFunction(() => ![...document.querySelector('.lf-cinema video').textTracks].some(t => t.kind === 'subtitles' && t.mode === 'showing'))
+    }
+    await tools.screenshot({path:resolve(projectRoot,'artifacts/home-smoke/playback-tools-' + (process.env.LANTERNFIN_TEST_BROWSER || 'edge') + '.png')})
+    await tools.getByRole('button', { name:'Audio diagnostics' }).click()
+    assert.ok(await tools.getByText('Player output', {exact:true}).isVisible())
+    if (process.env.LANTERNFIN_TEST_TRACKS) assert.ok(await tools.getByText('File track 2', {exact:true}).isVisible())
+    await tools.getByRole('button', { name:'Sample stream audio' }).click()
+    await tools.getByText(/Playback advanced/).waitFor()
+    if (process.env.LANTERNFIN_TEST_SIGNAL && process.env.LANTERNFIN_TEST_BROWSER !== 'webkit') {
+      assert.match(await tools.locator('dl').innerText(), /Signal peak -?[\d.]+ dBFS/)
+    }
+    await tools.getByRole('button', { name:'Play test tone' }).click()
+    await tools.locator('dd').filter({hasText:/Test tone sent|browser could not play the test tone/}).waitFor({timeout:8000})
+    assert.match(await tools.locator('dl').innerText(), /Test tone sent/, 'Output test: ' + await tools.locator('dd').last().innerText())
+    await tools.getByRole('button', { name:'Mute player', exact:true }).click()
+    assert.equal(await b.locator('.lf-cinema video').evaluate(v => v.muted), true)
+    await tools.getByRole('button', { name:'Unmute player', exact:true }).click()
+    const diagnosticText = await tools.locator('dl').innerText()
+    assert.doesNotMatch(diagnosticText, /test-only|fixture|_home\/play|https?:\/\//i)
+    await tools.getByRole('button', { name:'Copy report' }).click()
+    await tools.locator('[data-copy-status]').filter({hasText:/copied|highlighted/i}).waitFor()
+    await tools.screenshot({path:resolve(projectRoot,'artifacts/home-smoke/audio-diagnostics-' + (process.env.LANTERNFIN_TEST_BROWSER || 'edge') + '.png')})
+    await tools.getByRole('button', {name:'Close playback tools'}).click()
     await b.locator('.lf-cinema').hover({position:{x:12,y:12}})
     await b.getByRole('button', { name: 'Go to time' }).click({ timeout: 5000 })
     await b.getByRole('textbox', { name: 'Go to time' }).fill('0:50')

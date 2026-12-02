@@ -1,3 +1,4 @@
+import { createReadStream } from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
 import { lookup } from 'node:dns/promises'
@@ -89,10 +90,14 @@ export function rewriteDash(text, base, context) {
   visit(doc.documentElement, base)
   return new XMLSerializer().serializeToString(doc)
 }
-export async function relay(req, res, target, init, media, blocked, context, childPath) {
+export async function relay(req, res, target, init, media, blocked, context, childPath, filter) {
   const abort = new AbortController()
   res.on('close', () => abort.abort())
   const { response, url } = await upstream(target, { ...init, signal: abort.signal }, 0, blocked)
+  let transform
+  if (filter && req.method !== 'HEAD' && [200, 206].includes(response.statusCode)) {
+    try { transform = filter(response) } catch (error) { response.destroy(); throw error }
+  }
   let type = String(response.headers['content-type'] || 'application/octet-stream')
   // Do not execute a provider's HTML/SVG in the trusted household origin.
   if (/text\/html|image\/svg|javascript/i.test(type)) type = 'text/plain; charset=utf-8'
@@ -112,6 +117,23 @@ export async function relay(req, res, target, init, media, blocked, context, chi
   } else {
     if (response.headers['content-encoding']) res.setHeader('Content-Encoding', response.headers['content-encoding'])
     if (response.headers['content-length']) res.setHeader('Content-Length', response.headers['content-length'])
-    await pipeline(response, res)
+    if (transform) await pipeline(response, transform, res)
+    else await pipeline(response, res)
   }
+}
+
+export function serveMediaFile(req, res, file, size, type) {
+  const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '')
+  const start = Number(range?.[1] || 0)
+  const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+  if (start > end || start >= size) {
+    res.writeHead(416, { 'Content-Range': 'bytes */' + size })
+    return res.end()
+  }
+  res.writeHead(range ? 206 : 200, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1,
+    ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}) })
+  if (req.method === 'HEAD') return res.end()
+  const stream = createReadStream(file, { start, end })
+  res.on('close', () => stream.destroy())
+  stream.on('error', () => res.destroy()).pipe(res)
 }

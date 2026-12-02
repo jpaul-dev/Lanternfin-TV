@@ -1,3 +1,5 @@
+import { homePlayerMenu } from './home-player-menu'
+import type { HomePlayback } from './home-playback-tools'
 import '../../styles/home-player.css'
 
 function clock(seconds: number): string {
@@ -14,8 +16,8 @@ function parseTime(value: string): number | undefined {
 }
 
 /** A touch and keyboard transport inside Artplayer's fullscreen surface.
- * Artplayer still owns its audio, caption, picture-in-picture and fullscreen menus. */
-export function homePlayerControls(root: HTMLElement, video: HTMLVideoElement, isLive: () => boolean) {
+ * Artplayer owns picture-in-picture, volume and fullscreen. */
+export function homePlayerControls(root: HTMLElement, video: HTMLVideoElement, player: HomePlayback) {
   const bottom = root.querySelector<HTMLElement>('.art-bottom')
   if (!bottom) return
   root.classList.add('lf-cinema')
@@ -23,7 +25,7 @@ export function homePlayerControls(root: HTMLElement, video: HTMLVideoElement, i
   panel.className = 'lf-transport'
   panel.innerHTML = `<div class="lf-time-row"><span data-elapsed>0:00</span><input type="range" step="1" value="0" aria-label="Playback position"><span data-duration>0:00</span></div>
     <div class="lf-actions"><button type="button" data-play aria-label="Play">▶</button><button type="button" data-back aria-label="Back 10 seconds">−10s</button><button type="button" data-forward aria-label="Forward 30 seconds">+30s</button><button type="button" data-jump>Go to time</button><span data-live hidden>Live</span></div>`
-  bottom.prepend(panel)
+  bottom.insertBefore(panel, bottom.firstChild)
   const slider = panel.querySelector('input')!
   const text = (selector: string) => panel.querySelector<HTMLElement>(selector)!
   const play = text('[data-play]')
@@ -32,15 +34,15 @@ export function homePlayerControls(root: HTMLElement, video: HTMLVideoElement, i
   dialog.setAttribute('aria-label','Go to playback time')
   dialog.innerHTML = `<form><label>Go to time<input placeholder="12:34" aria-describedby="lf-time-help" autocomplete="off" required></label><p id="lf-time-help">Enter seconds, minutes:seconds, or hours:minutes:seconds.</p>
     <div><button type="button">Cancel</button><button type="submit">Seek</button></div></form>`
-  root.append(dialog)
+  root.appendChild(dialog)
   const field = dialog.querySelector('input')!
   function seek(target: number) {
-    if (isLive() || !Number.isFinite(video.duration)) return
+    if (player.live() || !Number.isFinite(video.duration)) return
     video.currentTime = Math.min(video.duration, Math.max(0, target))
   }
   let dragging = false
   function render() {
-    const live = isLive(), finite = !live && Number.isFinite(video.duration) && video.duration > 0
+    const live = player.live(), finite = !live && Number.isFinite(video.duration) && video.duration > 0
     panel.dataset.live = String(live)
     text('[data-live]').hidden = !live
     play.textContent = video.paused ? '▶' : 'Ⅱ'
@@ -74,9 +76,11 @@ export function homePlayerControls(root: HTMLElement, video: HTMLVideoElement, i
   const events = ['timeupdate','durationchange','emptied','playing','pause','loadedmetadata']
   for (const event of events) video.addEventListener(event, render)
   render()
-  return () => {
+  const tools = homePlayerMenu(root, video, player)
+  return { reset: tools.reset, dispose() {
+    tools.dispose()
     for (const event of events) video.removeEventListener(event, render)
     if (dialog.open) dialog.close()
     dialog.remove(); panel.remove(); root.classList.remove('lf-cinema')
-  }
+  } }
 }

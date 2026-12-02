@@ -1,3 +1,5 @@
+import { audioFilter } from './mp4-audio.mjs'
+import { Readable } from 'node:stream'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, rm, stat } from 'node:fs/promises'
@@ -81,4 +83,20 @@ test('a rapid seek during encoder detection cannot delete the newer stream or ov
     assert.equal(job.encoder, 'cpu'); assert.equal(job.selection.position, 30)
     assert.equal(job.status, 'ready')
   } finally { await service.close(); await rm(directory, { recursive: true, force: true }) }
+})
+
+test('alternate MP4 audio preserves offsets across split chunks and byte ranges', async () => {
+  const layout = { total:100, validator:'v1', tracks:[{id:2,typeAt:10,flagAt:22,flag:0},{id:3,typeAt:50,flagAt:64,flag:4}] }
+  const response = { statusCode:206, headers:{'content-range':'bytes 12-64/100',etag:'v1'} }
+  const filter = audioFilter(layout,3,response)
+  const input = Buffer.alloc(53,42)
+  const parts = []
+  for await (const part of Readable.from([input.subarray(0,1),input.subarray(1,51),input.subarray(51)]).pipe(filter)) parts.push(part)
+  const output = Buffer.concat(parts)
+  assert.equal(output.length,53)
+  assert.equal(output.subarray(0,2).toString(),'ee')
+  assert.equal(output[52],7)
+  assert.ok(output.subarray(2,52).every(b => b === 42))
+  assert.throws(() => audioFilter(layout,99,response))
+  assert.throws(() => audioFilter(layout,3,{...response,headers:{...response.headers,etag:'v2'}}))
 })
