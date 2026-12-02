@@ -22,7 +22,7 @@ A fresh installation serves a pairing screen on the home network. The household 
 
 ## Catalog coverage and suggestions
 
-In a signed-in Home browser, open **Settings → Catalog coverage** and choose a shared source. The setup wizard also links to the report after checking Home status. The report shows counts and percentages for synopsis, explicit genre, cast, director and release year. An online M3U playlist contributes identifiable movies and episode entries. Unclassified entries and live channels are excluded.
+In a signed-in Home browser, open **Settings → Catalog coverage** and choose a shared source. The setup wizard also links to the report after checking Home status. The report shows counts and percentages for synopsis, explicit genre, cast, director and release year. The report identifies years read from explicit title labels such as `(2019)`. An online M3U playlist contributes identifiable movies and episode entries. Unclassified entries and live channels are excluded.
 
 Home reads the configured provider’s catalog on demand, checks for updates after a day, and keeps the last complete index on the Home computer if a refresh fails. Opening an Xtream movie or series detail page in Home can fill missing metadata. **Refresh catalog** requests an earlier update. The local index contains descriptive fields, and uses no TMDB key or external recommendation service.
 

@@ -14,16 +14,22 @@ const stop = new Set('about after again against along another around because bef
 const words = value => new Set((fold(value).match(/[\p{L}]{4,}/gu) || []).filter(w => !stop.has(w)))
 const yearOf = value => text(value).match(/\b(?:18|19|20)\d{2}\b/)?.[0] || ''
 
+export const markedYear = name => name.match(/[([]\s*((?:18|19|20)\d{2})\s*[)\]]/)?.[1] || ''
 export function titleFromProvider(kind, raw, categories = new Map()) {
   if (!raw || typeof raw !== 'object') return
   const id = String((kind === 'series' ? raw.series_id : raw.stream_id) ?? raw.id ?? '')
   const name = text(raw.name || raw.title)
   if (!/^[1-9]\d{0,14}$/.test(id) || !name) return
   const ids = [...new Set([raw.category_id, ...(Array.isArray(raw.category_ids) ? raw.category_ids : [])].filter(v => v != null).map(String))]
-  return { id, kind, name, year: yearOf(raw.year || raw.releaseDate || raw.release_date || raw.releasedate),
+  return {id,kind,name,...descriptiveFields(raw,name), categoryIds:ids,
+    categories:[...new Set([text(raw.category_name),...ids.map(id=>categories.get(id))].filter(Boolean))]}
+}
+export function descriptiveFields(raw,name) {
+  const providedYear = [raw.year,raw.releaseDate,raw.release_date,raw.releasedate].map(yearOf).find(Boolean)
+  const year = providedYear || markedYear(name)
+  return { year, yearFromTitle: Boolean(year && !providedYear),
     synopsis: text(raw.plot || raw.description || raw.overview, 1600), genre: list(raw.genre || raw.genres, 12),
-    director: list(raw.director, 6), cast: list(raw.cast || raw.actors, 12), categoryIds: ids,
-    categories: [...new Set([text(raw.category_name), ...ids.map(id => categories.get(id))].filter(Boolean))] }
+    director: list(raw.director, 6), cast: list(raw.cast || raw.actors, 12) }
 }
 
 export const fields = ['synopsis', 'genre', 'cast', 'director', 'year']
@@ -31,7 +37,7 @@ export function coverage(titles) {
   const summary = {}
   for (const kind of ['vod','series','episode']) {
     const group = titles.filter(t => t.kind === kind)
-    summary[kind] = { total: group.length }
+    summary[kind] = { total: group.length, yearFromTitle: group.filter(t=>t.yearFromTitle).length }
     for (const field of fields) summary[kind][field] = group.reduce((n,t) => n + Number(Boolean(t[field]?.length)), 0)
   }
   return summary
@@ -51,78 +57,94 @@ function featuresOf(t) {
   }
   for (const group of ['genre','cast','director']) for (const value of t[group]) add(group,value)
   for (const value of t.categories) add('category',value)
+  if (t.year) add('decade', t.year.slice(0,3) + '0s')
   for (const value of words(t.synopsis)) add('word',value)
   return keyed
 }
-export function prepareCatalog(titles) {
-  const byId = new Map(), postings = new Map()
-  for (const t of titles) {
-    const item = {t,identity:identity(t)}
-    byId.set(keyOf(t.kind,t.id),item)
-    for (const key of featuresOf(t).keys()) {
-      let list = postings.get(key)
-      if (!list) postings.set(key,list = [])
-      list.push(item)
-    }
-  }
-  return {byId,postings}
+// Stored on the Home computer. The composite key lets SQLite read only the
+// postings for the selected title's features instead of loading every synopsis.
+export function createTerms(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS catalog_terms (
+    source TEXT, kind TEXT, term TEXT, id TEXT, PRIMARY KEY(source,kind,term,id)
+  ) WITHOUT ROWID`)
 }
-const weights = { director:6, genre:4, cast:3, word:1, category:1 }
+export function indexFeatures(insert,source,t) {
+  for (const term of featuresOf(t).keys()) insert.run(source,t.kind,term,t.id)
+}
+
+const weights = { director:6, genre:4, cast:3, word:1, category:1, decade:0.6 }
 function reasons(matches) {
   const notes = []
-  for (const [group,label] of [['director','Also directed by'],['genre','Both tagged'],['cast','Also features'],['word','Both descriptions mention'],['category','Both in provider category']]) {
+  for (const [group,label] of [['director','Also directed by'],['genre','Both tagged'],['cast','Also features'],['word','Both descriptions mention'],['category','Both in provider category'],['decade','Both released in the']]) {
     const values = matches.filter(m => m.group === group).sort((a,b) => b.weight-a.weight || a.value.localeCompare(b.value))
     if (values.length) notes.push(label + ' ' + (group === 'word' ? '“' + values[0].value + '”' : values[0].value))
     if (notes.length === 2) break
   }
   return notes
 }
-export function recommend(catalog, history, hidden = {}) {
-  const {byId,postings} = catalog, seen = new Set(), seeds = new Map()
+export function recommend(db,source,summary,history,hidden = {}) {
+  const seen = new Set(), seeds = new Map(), lookedUp = new Map()
   const excluded = {vod:new Set(hidden.vod),series:new Set(hidden.series)}
   const allowed = t => ![...t.categoryIds,...t.categories].some(value => excluded[t.kind]?.has(value))
+  const lookup = db.prepare('SELECT data FROM titles WHERE source=? AND kind=? AND id=?')
   for (const row of history) {
     const p = row.value, kind = row.kind === 'episode' ? 'series' : 'vod'
-    const item = byId.get(keyOf(kind,kind === 'series' ? p.seriesId : row.id))
-    if (!item || !allowed(item.t)) continue
-    if (p.completed || p.position > 0) seen.add(item.identity)
-    // A crash, trailer-length preview or seek alone gives weak evidence.
+    const id = kind === 'series' ? p.seriesId : row.id
+    if (id == null) continue
+    const key = keyOf(kind,id)
+    if (!lookedUp.has(key)) {
+      const stored = lookup.get(source,kind,String(id))
+      lookedUp.set(key,stored ? JSON.parse(stored.data) : null)
+    }
+    const t = lookedUp.get(key)
+    if (!t || !allowed(t)) continue
+    if (p.completed || p.position > 0) seen.add(identity(t))
     if (!p.completed && !(p.position >= 300 && p.duration > 0 && p.position / p.duration >= 0.2)) continue
-    seeds.set(item,Math.max(row.changed,seeds.get(item) || 0))
+    seeds.set(t,Math.max(row.changed,seeds.get(t) || 0))
   }
+
+  const frequency = db.prepare('SELECT count(*) AS n FROM catalog_terms WHERE source=? AND kind=? AND term=?')
+  // Cap each family's contribution so a long cast list cannot overwhelm a shared director.
+  const candidates = db.prepare(`
+    WITH wanted AS (
+      SELECT value ->> 'term' AS term, value ->> 'group' AS family, value ->> 'weight' AS weight FROM json_each(?)
+    ), scores AS (
+      SELECT p.id,
+        sum(CASE WHEN family='director' THEN weight ELSE 0 END)
+        + min(22,sum(CASE WHEN family='genre' THEN weight ELSE 0 END))
+        + min(20,sum(CASE WHEN family='cast' THEN weight ELSE 0 END))
+        + min(9,sum(CASE WHEN family='word' THEN weight ELSE 0 END))
+        + max(CASE WHEN family='decade' THEN weight ELSE 0 END)
+        + max(CASE WHEN family='category' THEN weight ELSE 0 END) AS score
+      FROM wanted w CROSS JOIN catalog_terms p
+      WHERE p.source=? AND p.kind=? AND p.term=w.term
+      GROUP BY p.id HAVING max(family NOT IN ('word','decade')) OR sum(family='word') >= 2
+    )
+    SELECT id FROM scores ORDER BY score DESC, id
+  `)
   for (const [seed] of [...seeds].sort((a,b)=>b[1]-a[1]).slice(0,8)) {
-    const scores = new Map()
-    for (const [key,f] of featuresOf(seed.t)) {
-      const freq = postings.get(key).length
-      if (f.group === 'word' && (freq < 2 || freq > Math.max(2,byId.size * 0.15))) continue
+    const wanted = new Map()
+    const total = summary[seed.kind].total
+    for (const [term,f] of featuresOf(seed)) {
+      const freq = frequency.get(source,seed.kind,term).n
+      if (freq < 2) continue
+      if (f.group === 'word' && freq > Math.max(2,total*0.15)) continue
       if (f.group === 'category' && /^(movies?|series|vod|all|english|uncategorized|unknown)$/i.test(f.value)) continue
-      const weight = weights[f.group] * (1 + Math.min(3,Math.log((byId.size + 1)/(freq + 1))))
-      for (const candidate of postings.get(key)) {
-        if (candidate.t.kind !== seed.t.kind || seen.has(candidate.identity) || !allowed(candidate.t)) continue
-        let hit = scores.get(candidate)
-        if (!hit) scores.set(candidate,hit={points:{},matches:[]})
-        hit.points[f.group]=(hit.points[f.group] || 0)+weight
-        hit.matches.push({...f,weight})
-      }
+      const weight = weights[f.group] * (1 + Math.min(3,Math.log((total+1)/(freq+1))))
+      wanted.set(term,{...f,term,weight})
     }
-    const ranked = []
-    for (const [item,hit] of scores) {
-      if (hit.matches.length === 1 && hit.matches[0].group === 'word') continue
-      const p = hit.points
-      // Long cast lists and plots should not overwhelm a shared director or genre.
-      const score = (p.director || 0) + Math.min(22, p.genre || 0) + Math.min(20, p.cast || 0)
-        + Math.min(9, p.word || 0) + (p.category || 0)
-      ranked.push({item,hit,score})
-    }
-    ranked.sort((a,b)=>b.score-a.score || a.item.t.name.localeCompare(b.item.t.name) || a.item.t.id.localeCompare(b.item.t.id))
+    if (!wanted.size) continue
     const results = []
-    for (const {item,hit} of ranked) {
-      if (seen.has(item.identity)) continue
-      seen.add(item.identity)
-      results.push({kind:item.t.kind,id:item.t.id,name:item.t.name,year:item.t.year,reasons:reasons(hit.matches)})
+    for (const {id} of candidates.iterate(JSON.stringify([...wanted.values()]),source,seed.kind)) {
+      const t = JSON.parse(lookup.get(source,seed.kind,id).data)
+      const group = identity(t)
+      if (seen.has(group) || !allowed(t)) continue
+      seen.add(group)
+      const matches = [...featuresOf(t).keys()].filter(k=>wanted.has(k)).map(k=>wanted.get(k))
+      results.push({kind:t.kind,id:t.id,name:t.name,year:t.year,reasons:reasons(matches)})
       if (results.length === 10) break
     }
-    if (results.length) return {seed:seed.t.name,items:results}
+    if (results.length) return {seed:seed.name,items:results}
   }
   return {seed:null,items:[],empty:seeds.size ? 'no-matches' : 'no-history'}
 }

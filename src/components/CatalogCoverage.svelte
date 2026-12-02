@@ -69,6 +69,7 @@
                 </div>
               {/each}
             </dl>
+            {#if counts.yearFromTitle}<p class="mt-3 text-xs text-fg-3">{counts.yearFromTitle.toLocaleString()} release years come from years marked in title names.</p>{/if}
           {:else}<p class="mt-3 text-sm text-fg-2">No entries of this type were indexed.</p>{/if}
         </section>
       {/each}

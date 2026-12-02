@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { coverage, prepareCatalog, recommend, titleFromProvider } from './catalog-ranking.mjs'
+import { coverage, createTerms, indexFeatures, recommend as rank, titleFromProvider } from './catalog-ranking.mjs'
 import { localAddresses, startServer } from './server.mjs'
 import { sourceKey } from '../shared/home-protocol.mjs'
 
@@ -19,22 +19,41 @@ const movies = [
   {stream_id:6,name:'Last Laugh',genre:'Comedy'},
 ]
 const titles=movies.map(m=>titleFromProvider('vod',m,new Map([['2','Hidden']])))
+function testCatalog(titles) {
+  const db=new DatabaseSync(':memory:')
+  db.exec('CREATE TABLE titles(source TEXT,kind TEXT,id TEXT,data TEXT,PRIMARY KEY(source,kind,id))')
+  createTerms(db)
+  const insert=db.prepare('INSERT INTO catalog_terms VALUES(?,?,?,?)')
+  for (const t of titles) {
+    db.prepare('INSERT INTO titles VALUES(?,?,?,?)').run('fixture',t.kind,t.id,JSON.stringify(t))
+    indexFeatures(insert,'fixture',t)
+  }
+  return {db,summary:coverage(titles)}
+}
+const recommend = (index,history,hidden) => rank(index.db,'fixture',index.summary,history,hidden)
 const history=(id,extra={})=>({kind:'vod',id:String(id),changed:100,value:{position:600,duration:1400,completed:true,...extra}})
 
 test('coverage counts usable metadata and recommendations explain real matches, suppress variants and short plays',()=>{
-  assert.deepEqual(coverage(titles).vod,{total:6,synopsis:1,genre:5,cast:1,director:3,year:3})
-  const index=prepareCatalog(titles)
+  assert.deepEqual(coverage(titles).vod,{total:6,yearFromTitle:0,synopsis:1,genre:5,cast:1,director:3,year:3})
+  const index=testCatalog(titles)
   const row=recommend(index,[history(1)],{vod:['Hidden']})
   assert.equal(row.seed,'North Harbor')
   assert.equal(row.items.length,1)
-  assert.deepEqual(row.items[0].reasons,['Also directed by Ada Moon'])
+  assert.deepEqual(row.items[0].reasons,['Also directed by Ada Moon','Both released in the 2000s'])
   assert.equal(recommend(index,[history(1,{position:35,completed:false})]).seed,null)
   assert.equal(recommend(index,[history(5)]).items[0].id,'6')
   assert.equal(recommend(index,[history(1),history(3,{position:15,completed:false})]).items.some(i=>i.id==='2'),false)
 })
 
+test('recognizes a marked release year and keeps a numeric movie title intact',()=>{
+  const source=titleFromProvider('vod',{stream_id:10,name:'1917 (2019)'})
+  assert.equal(source.year,'2019')
+  assert.equal(coverage([source]).vod.yearFromTitle,1)
+  assert.equal(titleFromProvider('vod',{stream_id:10,name:'1917'}).year,'')
+})
+
 test('episode progress uses the series as a seed and supports matches from local plot terms',()=>{
-  const catalog=prepareCatalog(['Coastal Files','The Beacon','Other'].map((name,i)=>titleFromProvider('series',{
+  const catalog=testCatalog(['Coastal Files','The Beacon','Other'].map((name,i)=>titleFromProvider('series',{
     series_id:i+1,name,plot:i<2?'lighthouse disappearances':'baking contest'})))
   const row=recommend(catalog,[{...history(1000),kind:'episode',value:{seriesId:1,completed:true}}])
   assert.equal(row.seed,'Coastal Files')
@@ -49,7 +68,7 @@ test('Home indexes the provider, protects PIN histories, reuses the index and re
   let providerUnavailable = false
   const provider=createServer((req,res)=>{
     const url=new URL(req.url,'http://fixture')
-    if (url.pathname==='/playlist') return res.end('#EXTM3U\n#EXTINF:-1 tvg-type="movie" group-title="Drama",Island (2001)\nhttp://media.example/movie/1\n#EXTINF:-1,News\nhttp://media.example/live/2')
+    if (url.pathname==='/playlist') return res.end('#EXTM3U\n#EXTINF:-1 tvg-type="movie" group-title="Drama" genre="Adventure" director="A. Shore",Island (2001)\nhttp://media.example/movie/1\n#EXTINF:-1,News\nhttp://media.example/live/2')
     const action=url.searchParams.get('action');calls.push(action)
     if (providerUnavailable && action === 'get_series') {res.writeHead(503);res.end();return}
     res.end(JSON.stringify(action==='get_vod_streams'?movies:action==='get_vod_categories'?[{category_id:2,category_name:'Hidden'}]:[]))
@@ -94,7 +113,7 @@ test('Home indexes the provider, protects PIN histories, reuses the index and re
     assert.equal((await report(key)).coverage.vod.director,4)
     const m3u={type:'m3u',title:'Test playlist',url:origin+'/playlist'},mkey=sourceKey(m3u)
     app.store.sync([change('source/'+mkey,m3u)])
-    assert.equal((await report(mkey)).coverage.vod.total,1)
+    assert.deepEqual((await report(mkey)).coverage.vod,{total:1,yearFromTitle:1,year:1,genre:1,director:1,synopsis:0,cast:0})
     await app.close()
     app=await startServer(options)
     assert.equal((await request(path+'row',{},authorized)).status,423)

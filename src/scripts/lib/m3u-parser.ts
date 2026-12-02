@@ -17,6 +17,7 @@
 // hint there. See the wry tracker for upstream support.
 
 export interface M3UEntry {
+  metadata?: Partial<Record<"plot" | "genre" | "cast" | "director" | "year", string>>
   name: string
   url: string
   logo: string | null
@@ -245,6 +246,13 @@ function parseExtinf(line: string): Omit<M3UEntry, "url"> & { siptvDays: number 
   }
   const tvgName = readAttr(attrs, "tvg-name") || null
   const finalName = name || tvgName || ""
+  let metadata: M3UEntry["metadata"]
+  if (/\b(?:plot|description|genre|cast|director|year)=/i.test(attrs)) {
+    for (const field of ["plot","genre","cast","director","year"] as const) {
+      const value = readAttr(attrs, field) || (field === "plot" ? readAttr(attrs,"description") : "")
+      if (value) (metadata ||= {})[field] = value
+    }
+  }
   const chnoRaw =
     readAttr(attrs, "tvg-chno") || readAttr(attrs, "channel-number") || ""
   const chno = chnoRaw ? Number(chnoRaw) : NaN
@@ -257,6 +265,7 @@ function parseExtinf(line: string): Omit<M3UEntry, "url"> & { siptvDays: number 
     radioAttr.trim().toLowerCase() === "true"
   return {
     name: finalName,
+    ...(metadata ? {metadata} : {}),
     logo: readAttr(attrs, "tvg-logo") || null,
     // Placeholder; the caller recomputes category/categories once extgrpFallback is known.
     category: readAttr(attrs, "group-title") || null,
