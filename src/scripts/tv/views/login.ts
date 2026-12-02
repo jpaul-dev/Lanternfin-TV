@@ -87,8 +87,8 @@ function describeM3UResult(result: M3UTestResult): string {
 
 function buildMarkup(): string {
   return `
-    <div class="flex h-full items-center justify-center overflow-y-auto">
-      <div class="mx-auto flex w-full max-w-2xl flex-col gap-5 py-4">
+    <div class="flex h-full items-start justify-center overflow-y-auto">
+      <div class="mx-auto my-auto flex w-full max-w-2xl flex-col gap-5 py-4">
         <header class="flex flex-col gap-2">
           <h1 data-i18n="login.title.add" class="text-2xl font-semibold text-fg">Add a playlist</h1>
           <p data-i18n="tv.login.subtitle" class="text-sm text-fg-3">
