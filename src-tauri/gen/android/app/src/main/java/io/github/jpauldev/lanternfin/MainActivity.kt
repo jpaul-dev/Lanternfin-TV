@@ -250,6 +250,9 @@ class HapticsBridge(
 
 class DeviceInfoBridge(private val activity: TauriActivity) {
   @JavascriptInterface
+  fun takeTVSignIn(): String = (activity as? MainActivity)?.pendingTVSignIn?.getAndSet(null) ?: ""
+
+  @JavascriptInterface
   fun isLeanback(): Boolean =
     activity.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
@@ -2025,6 +2028,22 @@ class CastMediaBridge(
 }
 
 class MainActivity : TauriActivity() {
+  internal val pendingTVSignIn = java.util.concurrent.atomic.AtomicReference<String?>(null)
+
+  private fun receiveTVSignIn(incoming: Intent?) {
+    val uri = incoming?.data ?: return
+    if (incoming.action != Intent.ACTION_VIEW || uri.scheme != "lanternfin" || uri.host != "approve-tv") return
+    val id = uri.pathSegments.singleOrNull() ?: return
+    if (!Regex("[A-Za-z0-9_-]{43}").matches(id)) return
+    pendingTVSignIn.set(id)
+    incoming.data = null
+    hostedWebView?.evaluateJavascript("window.dispatchEvent(new Event('lf:tv-signin'))", null)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    receiveTVSignIn(intent)
+  }
 
   // Wry's own OnBackPressedCallback registers after ours and would win the LIFO dispatch otherwise.
   override val handleBackNavigation = false
@@ -2104,6 +2123,7 @@ class MainActivity : TauriActivity() {
     installSplashScreen()
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    receiveTVSignIn(intent)
     NativeCompanion.attach(this)
     Log.i("LanternfinPlayback", "Library created restored=${savedInstanceState != null}")
 

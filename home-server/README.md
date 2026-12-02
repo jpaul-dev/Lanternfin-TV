@@ -6,7 +6,9 @@ Lanternfin Home runs the existing Lanternfin interface on a computer in your hom
 
 Open **setup.bat** on Windows or run **sh setup.sh** on macOS or Linux after installing Node.js 24 or newer. Choose **Set up Lanternfin Home** and click **Install Home tools** if prompted. The wizard runs on this computer, checks whether Home is running, and can start it and copy a sign-in link. Send the complete link privately to a household member. They can open it from a phone and add a source under Accounts. LG and Samsung developer installation is a separate walkthrough in the same window.
 
-To sign a TV in, open **Settings → Manage home connection → Get TV pairing code** on a signed-in phone or computer. On the TV sign-in screen, choose **Pair with Lanternfin Home**, enter the local address and nine digits, and choose **Connect this app**. Codes work once for five minutes. A new code from the same phone replaces its last TV code. The TV needs network access to the Home computer. A phone using your optional public portal can issue a code for a TV at home. Older builds with **Set up with your phone** can use the Home connection in Settings if available, or update the app.
+On Android TV, LG or Samsung, select **Sign in with Home** and scan the QR with your phone camera. In your signed-in browser choose **Yes, sign in** or **No**. If you use the installed phone app, choose **Open in Lanternfin** to confirm using its existing Home connection. The TV must reach the Home computer on your network. If it cannot find `lanternfin.local`, choose **Change Home address** and enter the local IP and port from the Home launcher. When a public portal is configured, the QR opens that portal by default. Choose **Use local Home address** for a phone signed in on the LAN. A QR lasts five minutes. The TV joins as a household device and existing profile PINs still apply inside Home.
+
+For older clients, a signed-in phone can still issue a nine-digit code under **Settings → Manage home connection → Get TV pairing code**. Choose **Use pairing code** on the TV.
 
 | Tool | Use |
 | --- | --- |

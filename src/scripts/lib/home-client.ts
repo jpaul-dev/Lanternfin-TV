@@ -70,8 +70,11 @@ export async function homeRequest(path: string, data?: unknown, connection = hom
 export async function connectHome(address: string, code: string): Promise<void> {
   const connection = { url: homeAddress(address), token: '', homeId: '' }
   const result = await homeRequest('pair', { code, name: /Android/i.test(navigator.userAgent) ? 'Android app' : 'TV app', native: true }, connection)
+  await saveHomeSession(connection.url,result)
+}
+export async function saveHomeSession(address: string, result: {token:string;homeId:string}): Promise<void> {
   if (typeof result.token !== 'string' || typeof result.homeId !== 'string') throw new Error('This address is not a Lanternfin Home server.')
-  localStorage.setItem(CONFIG, JSON.stringify({ ...connection, token: result.token, homeId: result.homeId }))
+  localStorage.setItem(CONFIG, JSON.stringify({ url:homeAddress(address), token: result.token, homeId: result.homeId }))
   generation++; flight = undefined
   if (homeId !== result.homeId) { rows.clear(); pending.clear(); version = 0; homeId = result.homeId; persist() }
   ready = undefined; initialized = true

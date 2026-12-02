@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const { providerFetch, navigate, openHomeSettings } = vi.hoisted(() => ({ providerFetch: vi.fn(), navigate: vi.fn(), openHomeSettings: vi.fn() }))
-vi.mock('@/scripts/lib/home-ui', () => ({ openHomeSettings }))
+const { providerFetch, navigate, openTVHomeSignin } = vi.hoisted(() => ({ providerFetch: vi.fn(), navigate: vi.fn(), openTVHomeSignin: vi.fn() }))
+vi.mock('@/scripts/lib/tv-home-signin', () => ({ openTVHomeSignin }))
 vi.mock("@/scripts/lib/provider-fetch.js", () => ({ providerFetch }))
 vi.mock("astro:transitions/client", () => ({ navigate }))
 vi.mock("@/scripts/lib/i18n", () => ({ t: (key: string) => key, applyI18nDOM: vi.fn(), LOCALE_EVENT: "test:locale" }))
@@ -108,7 +108,7 @@ describe("Android TV login", () => {
   it('opens household pairing from the TV sign-in screen', () => {
     mount()
     field('phone-setup').click()
-    expect(openHomeSettings).toHaveBeenCalledTimes(1)
+    expect(openTVHomeSignin).toHaveBeenCalledWith("android")
   })
 
   it("saves and opens a valid account when unsupported actions return an empty array", async () => {

@@ -63,6 +63,13 @@ private struct Shell: View {
             else if lastMode == "standalone", !account.location.isEmpty { load() }
         }
         .sheet(item: $selection) { item in MovieView(stream: item) }
+        .onOpenURL { link in
+            guard link.scheme == "lanternfin", link.host == "approve-tv",
+                  link.path.range(of: "^/[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil else { return }
+            guard let base = try? address(savedHome) else { go(.connect); return }
+            selection = nil
+            openHome(base.appendingPathComponent("_home/tv").appendingPathComponent(link.lastPathComponent))
+        }
         .confirmationDialog("Forget this Home and remove its saved web data from this app?", isPresented: $forgetHome) {
             Button("Forget Home", role: .destructive) {
                 go(.welcome); homeURL = nil; savedHome = ""; homeText = ""; lastMode = ""; busy = true

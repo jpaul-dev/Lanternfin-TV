@@ -405,6 +405,19 @@ html[data-tv-overscan] :fullscreen .vjs-control-bar {
     color: var(--color-bg);
 }
 
+.up-next-card {
+    z-index: 100;
+    width: min(22rem, calc(100% - 1.5rem));
+    max-height: calc(100% - 16px);
+    overflow: auto;
+    pointer-events: auto;
+}
+.lf-up-next-compact :is(.shaka-controls-container, .art-bottom, .lf-topbar, .vjs-control-bar) {
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+.lf-up-next-compact .up-next-card { padding: 8px 12px; gap: 4px; }
+
 .shaka-video-container {
     --shaka-font-family: var(--font-sans);
     /* Only enlarges the invisible touch hit-area on sliders, not the visible track, to hit the 44px minimum. */

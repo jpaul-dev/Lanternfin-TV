@@ -5,7 +5,7 @@ import { navigate } from "astro:transitions/client"
 import { addEntry, getEntries, resolveServerScheme, resolveM3UScheme } from "@/scripts/lib/creds.js"
 import { parsePlaylistLink, parsePlaylistLinks, type ParsedXtreamCandidate } from "@/scripts/lib/playlist-link"
 import { toastSuccess, toastWarn } from "@/scripts/lib/toast"
-import { openHomeSettings } from "@/scripts/lib/home-ui"
+import { openTVHomeSignin } from "@/scripts/lib/tv-home-signin"
 
 type Method = "xtream" | "m3u"
 
@@ -96,8 +96,9 @@ function buildMarkup(): string {
           </p>
         </header>
 
+        <button type="button" data-role="phone-setup" data-focus-key="phone-setup" data-tv-autofocus class="min-h-11 rounded-2xl border border-line bg-accent-soft px-5 py-3 text-base font-semibold text-accent outline-none tv-focus-inset">Sign in with Home</button>
         <div role="tablist" class="grid grid-cols-2 gap-2 rounded-2xl border border-line bg-surface p-1.5">
-          <button type="button" data-role="method-xtream" role="tab" data-focus-key="method:xtream" data-tv-autofocus
+          <button type="button" data-role="method-xtream" role="tab" data-focus-key="method:xtream"
                   class="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl px-4 text-center outline-none transition-colors">
             <span data-i18n="login.tab.subscription" class="text-base font-medium">I have a subscription</span>
             <span data-i18n="login.tab.subscription.sub" class="text-xs font-medium uppercase tracking-wider opacity-70">Xtream Codes</span>
@@ -109,7 +110,6 @@ function buildMarkup(): string {
           </button>
         </div>
 
-        <button type="button" data-role="phone-setup" data-focus-key="phone-setup" class="min-h-11 rounded-2xl border border-line bg-accent-soft px-5 py-3 text-base font-semibold text-accent outline-none tv-focus-inset">Pair with Lanternfin Home</button>
         <form data-role="form" class="flex flex-col gap-4" autocomplete="off">
           <label class="flex flex-col gap-2">
             <span data-i18n="tv.login.field.pasteLink" class="${TV_LABEL_CLASS}">Paste a playlist link</span>
@@ -446,7 +446,7 @@ const view: TvView = {
       updateMirrorHint()
     }
 
-    refs.phoneSetup.addEventListener("click", openHomeSettings)
+    refs.phoneSetup.addEventListener("click", () => openTVHomeSignin("android"))
     refs.methodXtream.addEventListener("click", () => setMethod("xtream"))
     refs.methodM3u.addEventListener("click", () => setMethod("m3u"))
     refs.pasteInput.addEventListener("input", onPasteInput)

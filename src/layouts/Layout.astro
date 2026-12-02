@@ -419,6 +419,7 @@ const appMode = import.meta.env.PUBLIC_APP_MODE || ""
   import { initUiSounds } from "@/scripts/lib/ui-sounds"
   import { initHaptics } from "@/scripts/lib/haptics"
   import { initPlaylistAccent } from "@/scripts/lib/playlist-accent"
+  import { initMobileTVApproval } from "@/scripts/lib/home-mobile-approval"
   import { logSessionSnapshot } from "@/scripts/lib/diagnostic-snapshot"
   import { mountBackHandler } from "@/scripts/lib/back-handler"
   import { mountTvInputGuard } from "@/scripts/lib/tv-input-guard"
@@ -428,6 +429,7 @@ const appMode = import.meta.env.PUBLIC_APP_MODE || ""
   initUiSounds()
   initHaptics()
   initPlaylistAccent()
+  initMobileTVApproval()
   // Heals installs that predate the xt_is_tv seed: the pre-paint stamp needs the stored flag.
   if (isTvDevice()) {
     document.documentElement.dataset.tv = "1"

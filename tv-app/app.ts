@@ -1,4 +1,4 @@
-import { openHomeSettings } from "../src/scripts/lib/home-ui"
+import { openTVHomeSignin } from "../src/scripts/lib/tv-home-signin"
 import { syncTVHomeSources } from "./home-sync"
 import { homeCompatibilityPlayer } from './home-player'
 import './compatibility'
@@ -276,7 +276,7 @@ function show(next: Screen) {
   notice('')
   if (next === 'setup') renderProfiles()
   if (next === 'settings') { select('source-guide-offset').value = String(activeGuideOffset); select('source-guide-offset').disabled = !activeSource || activeSource.kind === 'direct'; syncAccent(); syncGuideCorrection() }
-  const focus = next === 'setup' ? $('profile-list').querySelector<HTMLElement>('.profile-open') || input('source-name') : [...$(next).querySelectorAll<HTMLElement>('button:not(:disabled), input, select')].find(element => !element.closest('[hidden]'))
+  const focus = next === 'setup' ? $('profile-list').querySelector<HTMLElement>('.profile-open') || $('phone-setup') : [...$(next).querySelectorAll<HTMLElement>('button:not(:disabled), input, select')].find(element => !element.closest('[hidden]'))
   focus?.focus()
   if (returningToCatalog && catalogReturnVisit) { pendingBrowseVisit = catalogReturnVisit; void filter(false) }
   if (next === 'detail') void refreshRelated()
@@ -395,7 +395,7 @@ async function connectSource(event: Event) {
   finally { if (loading === controller) { loading = undefined; setBusy(false); if (screen === 'setup') button('connect').focus() } }
 }
 $('source-form').addEventListener('submit', event => { void connectSource(event) })
-$('phone-setup').onclick = openHomeSettings
+$('phone-setup').onclick = () => openTVHomeSignin(__TV_TARGET__)
 $('cancel-load').onclick = () => { cancelLoad(); notice('Loading cancelled.'); button('connect').focus() }
 select('source-kind').onchange = () => { input('keep-library').checked = false; sourceKind() }
 input('remember').onchange = async () => {
@@ -1885,7 +1885,7 @@ try { const restored = sessionStorage.getItem('lanternfin.restored'); sessionSto
 document.documentElement.setAttribute('data-app-ready', 'true')
 window.dispatchEvent(new Event('lanternfin-ready'))
 
-$('settings-home-sync').onclick = openHomeSettings
+$('settings-home-sync').onclick = () => openTVHomeSignin(__TV_TARGET__)
 async function refreshSharedHome() {
   try { await syncTVHomeSources(); renderProfiles(); library?.syncHomeProgress() } catch { /* Existing sources remain available offline. */ }
 }

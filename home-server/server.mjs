@@ -8,6 +8,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { HomeStore } from './store.mjs'
 import { HomeCatalog } from './catalog.mjs'
+import { TVSignIns } from './tv-signin.mjs'
 import { guardViewer, ViewerAccess } from './viewer-access.mjs'
 import { mediaRequest, relay, serveMediaFile } from './relay.mjs'
 import { Compatibility } from './compatibility.mjs'
@@ -68,6 +69,7 @@ export async function startServer(options = {}) {
   }
   const store = new HomeStore(resolve(dataDir, 'home.sqlite'))
   const profiles = new ViewerAccess(store)
+  const signIns = new TVSignIns(store)
   const mediaTickets = new MediaTickets(token => store.authorize(token))
   const addresses = await advertisedAddresses()
   const control = randomBytes(32).toString('hex'), instance = randomBytes(12).toString('hex')
@@ -127,9 +129,12 @@ export async function startServer(options = {}) {
       }
       if (tunnel) {
         if (!sameOrigin || (req.method === 'POST' && origin !== accessOrigin.origin)) return notFound(res)
+        if (/^\/_home\/tv-signin\/(start|poll|cancel|finish)$/.test(url.pathname)) return notFound(res)
         const authorized = device?.publicOrigin === accessOrigin.origin
         if (url.pathname.startsWith('/_home/join/')) return await publicInvite(req, res, url.pathname, store, accessOrigin.origin, authorized)
-        if (!authorized || ['/_home/join','/_home/login.js','/_home/pair','/_home/control'].includes(url.pathname) ||
+        const scan = /^\/_home\/tv\/([A-Za-z0-9_-]{43})$/.exec(url.pathname)
+        const landing = req.method === 'GET' && scan && signIns.find(scan[1])
+        if ((!authorized && !landing) || ['/_home/join','/_home/login.js','/_home/pair','/_home/control'].includes(url.pathname) ||
             url.pathname.startsWith('/_home/compat/input/')) return notFound(res)
       }
       const appOrigin = ['null', 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost', 'file://io.github.jpauldev.lanternfin-webos', 'file://io.github.jpauldev.lanternfin'].includes(origin)
@@ -156,6 +161,33 @@ export async function startServer(options = {}) {
         return json(res, { ...runtime(), control: undefined, accessOrigin: accessOrigin?.origin })
       }
       if (req.method === 'POST' && req.headers['x-lanternfin-home'] !== '1') return json(res, { error: 'Missing application header.' }, 403)
+      const scan = /^\/_home\/tv\/([A-Za-z0-9_-]{43})$/.exec(url.pathname)
+      if (scan && req.method === 'GET') {
+        if (!signIns.find(scan[1])) return notFound(res)
+        res.setHeader('Content-Type','text/html; charset=utf-8')
+        res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        // An unpaired browser can hand this request to its already-paired phone app.
+        const html = await readFile(resolve(here,'tv-signin.html'),'utf8')
+        return res.end(html.replaceAll('REQUEST_ID',scan[1]))
+      }
+      if (req.method === 'GET' && url.pathname === '/_home/tv-signin.js' && device) {
+        res.setHeader('Content-Type','application/javascript')
+        return res.end(await readFile(resolve(here,'tv-signin.js')))
+      }
+      const tvAction = /^\/_home\/tv-signin\/(start|poll|cancel|finish|inspect|decide)$/.exec(url.pathname)?.[1]
+      if (tvAction && req.method === 'POST') {
+        const data = await body(req)
+        if (tvAction === 'start') {
+          const session = signIns.start(data.platform,req.socket.remoteAddress)
+          const local = host.origin + '/_home/tv/' + session.id
+          return json(res,{...session,local,url:accessOrigin ? accessOrigin.origin + '/_home/tv/' + session.id : local})
+        }
+        if (tvAction === 'inspect' || tvAction === 'decide') {
+          if (!device) return json(res,{error:'Open this request on a phone signed in to Home.'},401)
+          return json(res,tvAction === 'inspect' ? signIns.describe(data.id) : signIns.decide(data.id,data.allow,device))
+        }
+        return json(res,signIns.tv(tvAction,data.id,data.key))
+      }
       if ((url.pathname === '/_home/pair' || url.pathname === '/_home/join') && req.method === 'POST') {
         const link = url.pathname === '/_home/join'
         if (link && !sameOrigin) return json(res, { error: 'Open the sign-in link in your browser.' }, 403)
