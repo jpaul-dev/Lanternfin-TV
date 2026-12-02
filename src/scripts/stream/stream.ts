@@ -2329,6 +2329,7 @@ async function mountEmbeddedPlayer(backend, opts) {
           vjs.reset?.()
           vjs.src({
             src: ctx.src,
+            title: ctx.name,
             type: ctx.mime || "application/x-mpegURL",
             isLive: ctx.isLive ?? true,
             preferNativeHls: isNativeHlsFallbackChannel(ctx.streamId),
@@ -3032,6 +3033,7 @@ function performStallRetune(trigger) {
     vjs.reset?.()
     vjs.src({
       src: ctx.src,
+      title: ctx.name,
       type: ctx.mime || "application/x-mpegURL",
       isLive: ctx.isLive ?? true,
       preferNativeHls: isNativeHlsFallbackChannel(ctx.streamId),
@@ -4229,6 +4231,7 @@ async function play(streamId, name, reason = "user") {
   try {
     player.src({
       src: mountSrc,
+      title: name,
       type: mountMime,
       drm: audioProxied ? null : channelDrm,
       preferNativeHls: isNativeHlsFallbackChannel(streamId),
@@ -4666,6 +4669,7 @@ async function playCatchup(channel, opts) {
   player.one?.("ended", catchupEndedHandler)
   player.src({
     src: resolution.src,
+    title: opts?.title || channel.name,
     type: mime,
     isLive: false,
     durationSeconds: timelineSpanSeconds,

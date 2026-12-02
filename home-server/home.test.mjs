@@ -96,6 +96,22 @@ test('pairing limits guesses and expires codes', () => {
     assert.throws(() => store.pair(store.code, 'phone', 'b'), /expired/)
   } finally { store.close() }
 })
+test('shared sign-in links issue separate persistent browser sessions until replaced or expired', () => {
+  const store = new HomeStore(':memory:')
+  try {
+    const invite = store.invite
+    const a = store.joinWithLink(invite, 'Desktop'), b = store.joinWithLink(invite, 'Phone')
+    assert.notEqual(a.token, b.token)
+    store.renewCode()
+    assert.throws(() => store.joinWithLink(invite, 'Tablet'), /invalid or expired/)
+    assert.throws(() => store.joinWithLink(store.code, 'Tablet'), /invalid or expired/)
+    store.codeExpires = Date.now() - 1
+    assert.throws(() => store.joinWithLink(store.invite, 'Tablet'), /invalid or expired/)
+    store.revoke(a.id)
+    assert.equal(store.authorize(b.token).name, 'Phone')
+    assert.equal(store.authorize(a.token), undefined)
+  } finally { store.close() }
+})
 test('HTTP gate protects accounts, prevents rebinding/cross-site writes and rejects local metadata targets', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'lf-home-http-'))
   await writeFile(resolve(directory, 'index.html'), '<html><head></head><body>Fixture UI</body></html>')
@@ -106,6 +122,11 @@ test('HTTP gate protects accounts, prevents rebinding/cross-site writes and reje
     assert.equal((await fetch(base + '/_home/state')).status, 401)
     assert.match(await (await fetch(base)).text(), /Household pairing code/)
     assert.equal((await post('/_home/pair', { code: app.store.code }, { Origin: 'http://evil.example' })).status, 403)
+    assert.equal((await post('/_home/join', { invite: app.store.invite }, { Origin: 'null' })).status, 403)
+    const linkSession = await post('/_home/join', { invite: app.store.invite, native: true })
+    assert.equal(linkSession.status, 200)
+    assert.match(linkSession.headers.get('set-cookie'), /HttpOnly; SameSite=Strict; Path=\/; Max-Age=/)
+    assert.equal((await linkSession.json()).token, undefined)
     assert.equal(await new Promise((done, reject) => { const req = http.get(base, { headers: { Host: `evil.example:${app.server.address().port}` } }, res => { res.resume(); done(res.statusCode) }); req.on('error', reject) }), 403)
     const paired = await post('/_home/pair', { code: app.store.code, name: 'Browser' })
     assert.equal(paired.status, 200)

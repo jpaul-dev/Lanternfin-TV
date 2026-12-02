@@ -24,7 +24,7 @@ function build() {
 }
 try {
   if (Number(process.versions.node.split('.')[0]) < 24) throw new Error('Lanternfin Home needs Node.js 24 or later.')
-  if (!['start', 'stop', 'status'].includes(command)) throw new Error('Usage: node home-server/cli.mjs start|stop|status [--rebuild] [--no-open]')
+  if (!['start', 'code', 'stop', 'status'].includes(command)) throw new Error('Usage: node home-server/cli.mjs start|code|stop|status [--rebuild] [--no-open]')
   let state = await running(), live
   if (state) try { live = await control(state, 'status') } catch { /* Stale runtime files are checked by the server lock. */ }
   if (command === 'stop') {
@@ -34,7 +34,7 @@ try {
     throw new Error('The server is still shutting down. Run stop again to check; no unrelated processes were stopped.')
   }
   if (command === 'status' && !live) { console.log('Lanternfin Home is stopped.'); process.exit(0) }
-  if (command === 'start' && !live) {
+  if (!live) {
     if (process.argv.includes('--rebuild') || !await stat(resolve(root, 'dist/home/index.html')).catch(() => null)) build()
     await mkdir(dataDir, { recursive: true, mode: 0o700 })
     const log = await open(resolve(dataDir, 'server.log'), 'a', 0o600)
@@ -48,16 +48,33 @@ try {
     // Give mDNS probing a moment to choose a unique name before printing it.
     for (let i = 0; i < 20 && live.discovery === 'Starting'; i++) { await delay(250); live = await control(state, 'status') }
   } else if (live && process.argv.includes('--rebuild')) throw new Error('Run stop first, then start --rebuild, so the running app is not replaced during playback.')
-  const info = command === 'start' ? await control(state, 'code') : live
+  const info = command === 'status' ? live : await control(state, 'code')
+  if (command !== 'status' && !info.invite) throw new Error('Restart Lanternfin Home with stop and start to enable sign-in links.')
   const suffix = info.port === 80 ? '' : `:${info.port}`
-  console.log(`\nLanternfin Home\n  Address: http://${info.hostname}${suffix}/`)
+  const localHost = info.discovery === 'Ready' ? info.hostname : info.addresses[0] || 'localhost'
+  const localOrigin = `http://${localHost}${suffix}`
+  console.log(`\nLanternfin Home\n  Address: ${localOrigin}/`)
   for (const ip of info.addresses) console.log(`  IP fallback: http://${ip}${suffix}/`)
   console.log(`  Discovery: ${info.discovery}\n  Library: ${dataDir}`)
-  if (info.code) console.log(`\n  Pairing code: ${info.code.slice(0, 4)} ${info.code.slice(4)} (10 minutes)\n  Run start again for a new code. Paired devices stay signed in.`)
+  const joinPath = `/_home/join#${info.invite}`
+  if (info.invite) {
+    const shareLink = (info.accessOrigin || localOrigin) + joinPath
+    console.log(`\n  Sign-in link: ${shareLink}`)
+    if (info.accessOrigin) console.log(`  Home network link: ${localOrigin}${joinPath}`)
+    for (const ip of info.addresses) if (ip !== localHost) console.log(`  IP sign-in link: http://${ip}${suffix}${joinPath}`)
+    console.log(`  Pairing code: ${info.code.slice(0, 4)} ${info.code.slice(4)}\n\n  Anyone with the link can join for 10 minutes. Run code.bat or ./code.sh for a fresh link.\n  Once signed in, bookmark the portal address on that device.`)
+    if (command === 'code' && process.stdout.isTTY) {
+      const commands = process.platform === 'win32' ? ['clip.exe'] : process.platform === 'darwin' ? ['pbcopy'] : ['wl-copy', 'xclip']
+      for (const program of commands) {
+        const clipboard = spawnSync(program, program === 'xclip' ? ['-selection', 'clipboard'] : [], { input: shareLink, stdio: ['pipe', 'ignore', 'ignore'], timeout: 2000, windowsHide: true })
+        if (clipboard.status === 0) { console.log('  Sign-in link copied to the clipboard.'); break }
+      }
+    }
+  }
   if (info.port !== 80) console.log(`\n  Port 80 is unavailable. Include :${info.port} in the address.`)
   console.log('\nKeep this computer awake. If Windows asks, allow Node.js on your private home network.\nUse stop.bat or ./stop.sh to stop the server.\n')
   if (command === 'start' && !process.argv.includes('--no-open')) {
-    const address = `http://localhost${suffix}/`
+    const address = localOrigin + joinPath
     const args = process.platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', address]] : process.platform === 'darwin' ? ['open', [address]] : ['xdg-open', [address]]
     const opener = spawn(args[0], args[1], { detached: true, stdio: 'ignore', windowsHide: true }); opener.on('error', () => {}); opener.unref()
   }

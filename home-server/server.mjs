@@ -117,21 +117,26 @@ export async function startServer(options = {}) {
         if (!loopback || tunnel || !sameSecret(req.headers['x-home-control'], control)) return json(res, { error: 'Not authorized.' }, 401)
         const data = await body(req)
         if (data.action === 'stop') { json(res, { stopped: true }); setTimeout(() => void close(), 50); return }
-        if (data.action === 'code') { return json(res, { ...runtime(), control: undefined, code: store.renewCode(), codeExpires: store.codeExpires }) }
+        if (data.action === 'code') { return json(res, { ...runtime(), control: undefined, code: store.renewCode(), invite: store.invite, codeExpires: store.codeExpires, accessOrigin: accessOrigin?.origin }) }
         return json(res, { ...runtime(), control: undefined })
       }
       if (req.method === 'POST' && req.headers['x-lanternfin-home'] !== '1') return json(res, { error: 'Missing application header.' }, 403)
-      if (url.pathname === '/_home/pair' && req.method === 'POST') {
-        const data = await body(req), session = store.pair(data.code, data.name, req.socket.remoteAddress)
-        if (sameOrigin && !data.native) { res.setHeader('Set-Cookie', `lf_home=${session.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${tunnel ? '; Secure' : ''}`); delete session.token }
-        return json(res, session)
-      }
       const cookie = sameOrigin ? /(?:^|;\s*)lf_home=([A-Za-z0-9_-]+)/.exec(req.headers.cookie || '')?.[1] : undefined
       const token = /^Bearer ([A-Za-z0-9_-]+)$/.exec(req.headers.authorization || '')?.[1] || cookie
       const device = store.authorize(token)
+      if ((url.pathname === '/_home/pair' || url.pathname === '/_home/join') && req.method === 'POST') {
+        const link = url.pathname === '/_home/join'
+        if (link && !sameOrigin) return json(res, { error: 'Open the sign-in link in your browser.' }, 403)
+        const data = await body(req)
+        if (link && device && cookie === token) return json(res, { alreadyPaired: true })
+        const session = link ? store.joinWithLink(data.invite, data.name) : store.pair(data.code, data.name, req.socket.remoteAddress)
+        if (sameOrigin && (link || !data.native)) { res.setHeader('Set-Cookie', `lf_home=${session.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${tunnel ? '; Secure' : ''}`); delete session.token }
+        return json(res, session)
+      }
       if (url.pathname === '/_home/login.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(await readFile(resolve(here, 'login.js'))) }
-      if (!device) {
-        if (url.pathname.startsWith('/_home/') && url.pathname !== '/_home/' || !['GET', 'HEAD'].includes(req.method)) return json(res, { error: 'Pair this device with Lanternfin Home.' }, 401)
+      const joinPage = url.pathname === '/_home/join' && ['GET', 'HEAD'].includes(req.method)
+      if (!device || joinPage) {
+        if (!joinPage && (url.pathname.startsWith('/_home/') && url.pathname !== '/_home/' || !['GET', 'HEAD'].includes(req.method))) return json(res, { error: 'Pair this device with Lanternfin Home.' }, 401)
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         return res.end(await readFile(resolve(here, 'login.html')))
       }
@@ -216,7 +221,7 @@ export async function startServer(options = {}) {
     } catch (e) {
       // Provider URLs, account passwords and tokens must never reach logs or error pages.
       if (res.headersSent) res.destroy()
-      else json(res, { error: e.status === 401 || e.status === 429 ? e.message : 'The request could not be completed. Check the connection and supplied values.' }, e.status || 400)
+      else json(res, { error: [401, 409, 429].includes(e.status) ? e.message : 'The request could not be completed. Check the connection and supplied values.' }, e.status || 400)
     }
   })
   server.requestTimeout = 60000

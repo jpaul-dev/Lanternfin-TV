@@ -18,7 +18,17 @@ export class HomeStore {
     this.renewCode()
     this.attempts = new Map()
   }
-  renewCode() { this.code = String(randomInt(10000000, 100000000)); this.codeExpires = Date.now() + 10 * 60 * 1000; return this.code }
+  renewCode() {
+    this.code = String(randomInt(10000000, 100000000))
+    this.invite = randomBytes(32).toString('base64url')
+    this.codeExpires = Date.now() + 10 * 60 * 1000
+    return this.code
+  }
+  joinWithLink(invite, name) {
+    if (typeof invite !== 'string' || invite.length !== this.invite.length || digest(invite) !== digest(this.invite) || Date.now() >= this.codeExpires)
+      throw Object.assign(new Error('This sign-in link is invalid or expired. Ask for a fresh link or enter the current pairing code.'), { status: 401 })
+    return this.addDevice(name)
+  }
   pair(code, name, address) {
     const now = Date.now(), attempt = this.attempts.get(address)
     if (attempt && attempt.until > now && attempt.count >= 5) throw Object.assign(new Error('Too many attempts. Try again in a minute.'), { status: 429 })
@@ -27,10 +37,14 @@ export class HomeStore {
       this.attempts.set(address, { count: attempt?.until > now ? attempt.count + 1 : 1, until: now + 60000 })
       throw Object.assign(new Error('Code incorrect or expired. Run start again to show a new code.'), { status: 401 })
     }
-    if (this.devices().length >= 50) throw new Error('Remove an old paired device before adding another.')
-    const token = randomBytes(32).toString('base64url'), id = randomBytes(12).toString('hex')
-    this.db.prepare('INSERT INTO devices VALUES (?,?,?,?)').run(id, digest(token), String(name || 'Household device').slice(0, 80), now)
+    const session = this.addDevice(name)
     this.attempts.delete(address)
+    return session
+  }
+  addDevice(name) {
+    if (this.devices().length >= 50) throw Object.assign(new Error('This home has 50 paired devices. Forget an old device in Settings before adding another.'), { status: 409 })
+    const token = randomBytes(32).toString('base64url'), id = randomBytes(12).toString('hex')
+    this.db.prepare('INSERT INTO devices VALUES (?,?,?,?)').run(id, digest(token), String(name || 'Household device').slice(0, 80), Date.now())
     return { token, id, homeId: this.id }
   }
   authorize(token) { return typeof token === 'string' && token.length <= 100 ? this.db.prepare('SELECT id, name FROM devices WHERE hash=?').get(digest(token)) : undefined }

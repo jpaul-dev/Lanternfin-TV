@@ -1,16 +1,9 @@
 import { audioMenu, captionsMenu, filePlayback, fillMenu, qualityMenu, type HomePlayback, type PlaybackVideo } from './home-playback-tools'
 import { audioDiagnostics } from './home-audio-diagnostics'
-import { qualityLabel } from './quality-badge'
+import { homePlayerToolbar, type QuickControl } from './home-player-toolbar'
 
 export function homePlayerMenu(root: HTMLElement, video: PlaybackVideo, player: HomePlayback) {
   const surface = root.querySelector('.art-video-player') ?? root
-  const bar = root.querySelector('.art-controls-left') ?? root.querySelector('.lf-actions')!
-  const open = document.createElement('button')
-  open.type = 'button'
-  open.className = 'lf-tools-open'
-  open.setAttribute('aria-haspopup','dialog')
-  open.innerHTML = 'Playback tools <span hidden></span>'
-  bar.appendChild(open)
   const dialog = document.createElement('dialog')
   dialog.className = 'lf-playback-dialog'
   dialog.setAttribute('aria-label','Playback tools')
@@ -28,26 +21,28 @@ export function homePlayerMenu(root: HTMLElement, video: PlaybackVideo, player: 
   const select = (name: string) => Array.from(dialog.getElementsByTagName('select')).find(item => item.hasAttribute('data-' + name))!
   const area = dialog.querySelector('textarea')!
   const dl = dialog.querySelector('dl')!
-  const badge = open.querySelector('span')!
   const speed = select('speed')
-  for (const rate of [.5,.75,1,1.25,1.5,1.75,2]) speed.add(new Option(rate + '×', String(rate)))
-  speed.onchange = () => { video.defaultPlaybackRate = Number(speed.value); video.playbackRate = video.defaultPlaybackRate; render() }
+  const rates = [.5,.75,1,1.25,1.5,1.75,2]
+  const setRate = (value: string) => { video.defaultPlaybackRate = Number(value); video.playbackRate = video.defaultPlaybackRate; render() }
+  for (const rate of rates) speed.add(new Option(rate + '×', String(rate)))
+  speed.onchange = () => setRate(speed.value)
   const file = filePlayback(video, player, render)
   const debug = audioDiagnostics(video, player, render)
   let showingDebug = false, refresh: number | undefined, lastRows = '', report = ''
-  function updateBadge() {
-    const quality = qualityLabel(video.videoWidth, video.videoHeight)
-    badge.hidden = !quality
-    badge.textContent = quality || ''
+  function trackMenu(control: QuickControl) {
+    const conversion = player.conversion
+    if (control === 'speed') return { choices: conversion?.active ? [] : rates.map(rate => ({id: String(rate), label: rate + '×', active: video.playbackRate === rate})), select: setRate }
+    if (control === 'captions') return conversion?.active ? conversion.menu('subtitles') : captionsMenu(video, player)
+    if (conversion?.active) return conversion.menu('audio')
+    const browser = audioMenu(video, player), fallback = file.menu()
+    return browser.choices.length >= 2 || !fallback.choices.length ? browser : fallback
   }
   function render() {
     if (!dialog.open) return
-    const browser = audioMenu(video, player)
-    const fallback = file.menu()
     const conversion = player.conversion
-    const audio = conversion?.active ? conversion.menu('audio') : browser.choices.length >= 2 || !fallback.choices.length ? browser : fallback
+    const audio = trackMenu('audio')
     fillMenu(select('audio'), audio, 'Browser default', file.busy)
-    const captions = conversion?.active ? conversion.menu('subtitles') : captionsMenu(video, player)
+    const captions = trackMenu('captions')
     fillMenu(select('cc'), captions, 'No selectable subtitles')
     const dimensions = video.videoWidth ? video.videoWidth + ' × ' + video.videoHeight : 'Waiting for video'
     fillMenu(select('quality'), qualityMenu(player), dimensions)
@@ -89,11 +84,11 @@ export function homePlayerMenu(root: HTMLElement, video: PlaybackVideo, player: 
     button('sample').disabled = debug.sampling()
     button('tone').disabled = debug.sounding()
   }
-  open.onclick = () => {
+  const toolbar = homePlayerToolbar(surface, video, trackMenu, player.live, () => {
     showingDebug = false; area.hidden = true; el('copy-status').textContent = ''
     dialog.showModal(); render(); button('tracks').focus()
     clearInterval(refresh); refresh = window.setInterval(render, 500)
-  }
+  })
   button('earlier').onclick = () => { player.captions.nudgeDelay(-.5); render() }
   button('later').onclick = () => { player.captions.nudgeDelay(.5); render() }
   button('mute').onclick = () => { video.muted = !video.muted; render() }
@@ -117,19 +112,17 @@ export function homePlayerMenu(root: HTMLElement, video: PlaybackVideo, player: 
     }
   }
   dialog.onkeydown = event => event.stopPropagation()
-  dialog.addEventListener('close', () => { clearInterval(refresh); debug.stop(); if (open.isConnected) open.focus() })
-  for (const event of ['loadedmetadata','resize','emptied']) video.addEventListener(event, updateBadge)
-  updateBadge()
+  dialog.addEventListener('close', () => { clearInterval(refresh); debug.stop(); if (dialog.isConnected) toolbar.focus() })
   return {
-    reset() {
+    reset(name?: string) {
+      toolbar.reset(name)
       file.reset(); debug.reset(); lastRows = ''; report = ''; area.value = ''; area.hidden = true
       el('copy-status').textContent = ''; render()
     },
     dispose() {
       clearInterval(refresh); file.reset(); debug.dispose()
-      for (const event of ['loadedmetadata','resize','emptied']) video.removeEventListener(event, updateBadge)
       if (dialog.open) dialog.close()
-      open.remove(); dialog.remove()
+      toolbar.dispose(); dialog.remove()
     },
   }
 }

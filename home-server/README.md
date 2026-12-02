@@ -4,9 +4,13 @@ Lanternfin Home runs the existing Lanternfin interface on a computer in your hom
 
 ## Start and stop
 
-Install Node.js 24 and pnpm, then run `pnpm install` in the repository once. On Windows, double-click `start.bat`. On macOS or Linux, run `./start.sh` (or `sh start.sh`). The first start builds the web app. The launcher starts a background process and shows its address and an eight-digit pairing code.
+Install Node.js 24 and pnpm, then run `pnpm install` in the repository once. On Windows, double-click `start.bat`. On macOS or Linux, run `./start.sh` (or `sh start.sh`). The first start builds the web app. The launcher opens the local portal with a sign-in link and prints the link and an eight-digit code.
 
-Open **http://lanternfin.local/** on a device on the same home network. Enter the code once; the browser stays signed in. Run the start script again to show a fresh ten-minute code. Existing device pairings are retained. A new home initially has no provider accounts: add one through the regular app interface, or connect an updated installed app that already has your account.
+To share access, run **`code.bat`** or **`./code.sh`**. It starts Home if needed and prints a fresh **Sign-in link**. In an interactive terminal it also copies the link when the system clipboard is available. Send the entire link to someone on your home network. Opening it signs their browser in and lets them choose a viewer. If you configured an HTTPS tunnel, the primary link uses that address and the launcher also prints a local link.
+
+Anyone with the link can join the household for ten minutes. Running either launcher again replaces the previous link and pairing code. Joined browsers stay signed in across tabs and server restarts. Bookmark the ordinary portal address after joining and use that same hostname each time. Browsers keep separate cookies for `localhost`, `lanternfin.local`, an IP address and your tunnel domain. Private browsing uses its own session.
+
+A new home initially has no provider accounts. Add one in the app or connect an installed app that already has your account.
 
 Use `stop.bat` or `./stop.sh` to stop the service. These scripts contact this server's private local control endpoint; they do not terminate unrelated Node processes. The database and paired devices survive a stop or restart.
 
@@ -24,7 +28,9 @@ After pairing a browser, choose a viewer on **Who’s watching?** Use **Switch p
 
 Offline changes are queued on the device. The server merges records per title and viewer. If another device changed the same title after the offline device last synced, the newer shared record is kept and the status reports the conflict. Deliberate removal of a resume point is synchronized as a deletion. Downloads and local playlist files stay on the device. M3U sources are shared, but M3U progress is not mapped across the different app catalogs.
 
-On PC, iPhone, iPad or Mac, open the local address in a browser and play a title from Movies, Series or Live TV. In the default web player, tap or hover over the video for controls. For movies and episodes, drag the timeline, skip back ten seconds or ahead thirty, or select **Go to time** and enter a timestamp such as `12:34`. Open **Playback tools → Tracks & quality** to choose audio and subtitles, see the current resolution, or change playback speed. Adaptive streams also offer manual quality when the playback engine exposes multiple renditions.
+On PC, iPhone, iPad or Mac, open the portal in a browser and play a title from Movies, Series or Live TV. Tap or hover over the picture to show the controls. The translucent top bar shows the title and resolution. Select **Audio tracks**, **Subtitles**, or the speed indicator to change that setting. The **Playback tools** button (three dots) opens quality settings and audio diagnostics. Adaptive streams offer manual quality when the playback engine exposes multiple renditions.
+
+The bottom bar holds play/pause, volume and screen controls. For movies and episodes, drag the timeline, skip back ten seconds or ahead thirty, or choose the **Go to time** clock and enter a timestamp such as `12:34`.
 
 If a movie only shows **Browser default**, choose **Inspect file tracks**. Home uses ffprobe to read the audio formats, channel layouts, sample rates and subtitle formats. For progressive MP4s with byte-range support, Home can also serve the chosen audio track to a browser that lacks a track selector. This preserves the video and playback position without transcoding. File inspection opens a separate read from the provider.
 

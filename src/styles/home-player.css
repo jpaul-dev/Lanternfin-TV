@@ -1,29 +1,36 @@
 .lf-cinema .art-video-player {
   --art-theme: #88e8d5;
-  --art-bottom-height: 150px;
+  --art-bottom-height: 100px;
   --art-control-height: 40px;
-  --art-bottom-gap: 16px;
-  --art-bottom-gradient: linear-gradient(0deg,rgba(7,13,22,.98),rgba(7,13,22,.76) 72%,transparent);
+  --art-bottom-gap: 10px;
+  --art-bottom-gradient: linear-gradient(0deg,rgba(4,9,15,.92),rgba(4,9,15,.62) 58%,transparent);
+  container-type: size;
   font-family: var(--font-sans),system-ui,sans-serif;
 }
-.lf-cinema .art-bottom {padding-top:24px}
+.lf-cinema .art-bottom {padding-top:12px}
+.lf-cinema .art-video-player .art-notice {top:57px}
 .lf-cinema .art-video-player:is(.art-control-show,.art-hover) .lf-transport,.lf-transport:focus-within {pointer-events:auto}
 .lf-cinema .art-bottom>.art-progress,.lf-cinema .art-control-playAndPause,.lf-cinema .art-control-time {display:none!important}
 .lf-cinema .art-bottom:focus-within {opacity:1!important;visibility:visible!important;transform:none!important}
 .lf-transport {position:relative;z-index:1;color:#f8faff;font:550 14px/1.25 system-ui,sans-serif}
 .lf-time-row,.lf-actions {display:flex;align-items:center;gap:12px}
-.lf-time-row {font-size:12px;font-variant-numeric:tabular-nums}
+.lf-time-row {font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:.025em}
 .lf-time-row input {flex:1;min-width:0;height:28px;appearance:none;cursor:pointer;background:transparent}
 .lf-time-row input::-webkit-slider-runnable-track {height:5px;border-radius:8px;background:linear-gradient(to right,#88e8d5 var(--watched),#63717e var(--watched))}
 .lf-time-row input::-webkit-slider-thumb {appearance:none;width:14px;height:14px;margin-top:-4.5px;border-radius:50%;background:white}
 .lf-time-row input::-moz-range-track {height:5px;border-radius:8px;background:#63717e}
 .lf-time-row input::-moz-range-progress {height:5px;background:#88e8d5}
-.lf-actions {gap:6px}
-.lf-cinema .lf-actions button,.lf-time-dialog button {border:0;border-radius:10px;min-height:40px;padding:0 13px;background:rgba(26,38,52,.92);color:#f8faff;font:inherit;cursor:pointer}
-.lf-cinema .lf-actions [data-play] {background:#a0eddf;color:#09251f;min-width:46px}
-.lf-actions [data-jump] {margin-left:auto}
-.lf-actions [data-live] {color:#a0eddf;letter-spacing:.06em}
-.lf-transport[data-live=true] :is(.lf-time-row,[data-back],[data-forward],[data-jump]) {display:none}
+.lf-actions {gap:2px;pointer-events:auto}
+.lf-time-dialog button {border:0;border-radius:10px;min-height:40px;padding:0 13px;background:#1a2634;color:#f8faff;font:inherit;cursor:pointer}
+.lf-cinema :is(.lf-actions,.lf-options) button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:40px;height:40px;padding:0 8px;color:white;background:transparent;border:0;border-radius:9px;font:600 13px/1 system-ui,sans-serif;white-space:nowrap;cursor:pointer}
+.lf-actions svg,.lf-options svg {width:21px;height:21px;flex:none}
+.lf-cinema .lf-actions [data-play] {color:#9eeedb}
+.lf-cinema :is(.lf-actions,.lf-topbar) svg {fill:none}
+.lf-cinema .lf-actions [data-play] svg {fill:currentColor}
+.lf-cinema :is(.lf-actions,.lf-options) button:is(:hover,[aria-expanded=true]) {background:rgba(255,255,255,.14)}
+.lf-actions [data-jump] {margin:0 6px}
+.lf-actions [data-live-indicator] {color:#a0eddf;letter-spacing:.06em}
+.lf-transport[data-live=true] .lf-time-row,.lf-actions[data-live=true] :is([data-back],[data-forward],[data-jump]) {display:none}
 .lf-cinema :is(button,input):focus-visible {outline:2px solid white;outline-offset:2px}
 .lf-actions button:disabled {opacity:.5}
 dialog.lf-time-dialog {position:fixed;inset:0;margin:auto;width:min(92vw,340px);border:1px solid #506471;border-radius:18px;padding:22px;background:#14212c;color:#fff;text-align:left;font:16px/1.4 system-ui,sans-serif}
@@ -35,8 +42,31 @@ dialog.lf-time-dialog {position:fixed;inset:0;margin:auto;width:min(92vw,340px);
 .lf-time-dialog button[type=submit] {background:#a0eddf;color:#09251f}
 
 .lf-cinema .art-control-xtAudio,.lf-cinema .art-control-xtSubtitles,.lf-cinema .art-control-xtHlsSubtitles {display:none!important}
-.lf-cinema .lf-tools-open {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;border:0;border-radius:8px;background:#1c303c;color:#fff;padding:6px 10px;min-height:32px;font:600 13px/1.2 system-ui,sans-serif;cursor:pointer}
-.lf-tools-open span {color:#a0eddf;font-size:11px}
+.lf-topbar {position:absolute;top:10px;left:12px;right:12px;z-index:75;display:flex;align-items:center;gap:12px;justify-content:space-between;padding:3px 5px 3px 14px;border:1px solid rgba(255,255,255,.15);border-radius:14px;background:rgba(10,15,22,.76);backdrop-filter:blur(14px);color:#f5f8fa;text-align:left;font:500 14px/1.3 system-ui,sans-serif;opacity:0;pointer-events:none;transition:opacity .18s}
+.lf-cinema .art-video-player:is(.art-control-show,.art-hover) .lf-topbar,.lf-topbar:has(:focus-visible),.lf-topbar:has(.lf-quick-panel:not([hidden])) {opacity:1;pointer-events:auto}
+.lf-playing,.lf-options {display:flex;align-items:center;min-width:0;gap:8px}
+.lf-playing strong {font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lf-playing [data-resolution] {flex:none;padding:2px 5px;border:1px solid #748184;border-radius:4px;color:#d1e2df;font-size:10px;font-weight:650;font-variant-numeric:tabular-nums}
+.lf-options {flex:none;gap:1px}
+.lf-topbar [hidden] {display:none!important}
+.lf-quick-panel {position:absolute;top:calc(100% + 5px);right:0;width:min(290px,100%);max-height:calc(100cqh - 70px);overflow:auto;overscroll-behavior:contain;padding:8px;background:rgba(19,27,38,.97);color:#f4f7fa;border:1px solid #52606d;border-radius:12px;box-shadow:0 8px 22px #03060b60}
+.lf-quick-panel h2,.lf-quick-panel p {margin:4px 8px 8px;font:600 13px/1.4 system-ui,sans-serif}
+.lf-quick-panel p {font-weight:400;color:#c3cdd6}
+.lf-cinema .lf-quick-panel button {width:100%;min-height:36px;padding:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;background:transparent;color:inherit;border:0;border-radius:6px;font:500 14px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer}
+.lf-cinema .lf-quick-panel [aria-pressed=true] {background:#254940;color:#bcf5e6}
+.lf-cinema .lf-quick-panel button:hover {background:#314251}
+.lf-cinema .lf-quick-panel [data-all] {border-top:1px solid #43505e;border-radius:0;margin-top:6px;color:#b2dfd4}
+.lf-quick-panel svg {flex:none}
+@container (max-width:560px) {
+  .lf-topbar {inset:5px 6px auto;gap:4px;padding:1px 2px 1px 8px;border-radius:10px}
+  .lf-playing {gap:4px;font-size:12px}
+  .lf-cinema :is(.lf-options,.lf-actions) button {min-width:32px;height:34px;padding:0 5px}
+  .lf-actions [data-jump] {margin:0}
+  .lf-actions [data-jump] span {display:none}
+  .lf-cinema .art-controls {--art-control-icon-size:32px}
+  .lf-quick-panel {max-height:calc(100cqh - 50px)}
+  .lf-cinema .art-video-player .art-notice {top:39px}
+}
 dialog.lf-playback-dialog {box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(94vw,540px);max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;padding:20px;border:1px solid #475c6b;border-radius:18px;background:#101c27;color:#f4f7fa;text-align:left;line-height:1.4;font:15px/1.4 system-ui,sans-serif;color-scheme:dark}
 .lf-playback-dialog::backdrop {background:rgba(3,9,16,.68)}
 .lf-playback-dialog [hidden] {display:none!important}

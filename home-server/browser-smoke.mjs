@@ -38,7 +38,7 @@ const provider = createServer(async (req, res) => {
 await new Promise(done => provider.listen(0, '0.0.0.0', done))
 const ip = localAddresses()[0]
 if (!ip) throw new Error('Connect to a home network before running the browser integration test.')
-const app = await startServer({ dataDir, port: 0, mdns: false, runtime: false })
+const app = await startServer({ dataDir, port: 0, mdns: false, runtime: false, webRoot: process.env.LANTERNFIN_TEST_WEB_ROOT })
 const source = { type: 'xtream', title: 'Home test library', serverUrl: `http://${ip}:${provider.address().port}`, username: 'fixture', password: 'test-only', liveContainer: 'm3u8' }
 const key = sourceKey(source), sourceRow = `source/${key}`, progressRow = `progress/${key}/vod/42`
 app.store.sync([{ key: sourceRow, value: source, base: 0, op: 'fixture-source' }, { key: progressRow, value: { position: 15, duration: 120, completed: false, name: 'Home sync test movie' }, base: 0, op: 'fixture-progress' }])
@@ -50,13 +50,26 @@ async function checkHousehold() {
   const a = await first.newPage(), b = await second.newPage()
   for (const page of [a, b]) {
     page.on('pageerror', error => errors.push(error.stack || error.message))
-    await page.goto(base)
-    await page.locator('#code').fill(app.store.code)
-    await page.getByRole('button', { name: 'Join this home' }).click()
+    if (page === a) {
+      await page.goto(base + '/_home/join#expired')
+      await page.getByRole('status').filter({ hasText: 'invalid or expired' }).waitFor()
+      assert.equal(new URL(page.url()).hash, '')
+      await page.locator('#code').fill(app.store.code)
+      await page.getByRole('button', { name: 'Join this home' }).click()
+    } else {
+      await page.goto(base + '/_home/join#' + app.store.invite)
+    }
     await page.getByRole('button', { name: 'Household', exact: true }).click()
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('xt_playlists') || '{}').entries?.length === 1)
     await page.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem('xt_prefs') || '{}')).some(p => p.progVod?.['42']?.position === 15))
   }
+  const tab = await second.newPage()
+  await tab.goto(base + '/viewers/')
+  await tab.getByRole('button', {name:'Household',exact:true}).waitFor()
+  await tab.goto(base + '/_home/join#' + app.store.invite)
+  await tab.waitForURL(base + '/')
+  assert.equal(app.store.devices().length, 2)
+  await tab.close()
   // Updating one title reaches a second live browser without replacing its account ID.
   const row = app.store.snapshot().rows.find(r => r.key === progressRow)
   app.store.sync([{ key: progressRow, value: { position: 35, duration: 120, completed: false, name: 'Home sync test movie' }, base: row.version, op: 'fixture-progress-35' }])
@@ -94,7 +107,42 @@ async function checkHousehold() {
       return
     }
     try { await b.waitForFunction(() => Array.from(document.querySelectorAll('video')).some(v => !v.paused && v.currentTime > 0 && v.readyState >= 2), null, { timeout: matroska ? 75000 : 12000 }) } catch (error) { await b.screenshot({ path: resolve(projectRoot, 'artifacts/home-smoke/playback-failed.png') }); console.error(await b.evaluate(() => ({ text: document.body.innerText.slice(-2000), video: Array.from(document.querySelectorAll('video')).map(v => ({ type: v.currentSrc.split(/[?#]/)[0].split('.').pop(), paused: v.paused, ready: v.readyState, error: v.error?.message })) })), errors); throw error }
-    await b.locator('.lf-cinema').hover({position:{x:12,y:12}})
+    const cinema = b.locator('.lf-cinema')
+    const bar = cinema.getByRole('group', {name:'Player options'})
+    const quickPanel = bar.locator('.lf-quick-panel')
+    for (const width of [1440, 412]) {
+      await b.setViewportSize({width, height:width === 412 ? 915 : 960})
+      await cinema.hover({position:{x:12,y:12}})
+      await bar.getByText('Home sync test movie', {exact:true}).waitFor()
+      const top = await bar.boundingBox(), transport = await cinema.locator('.lf-time-row').boundingBox()
+      if (!top || !transport || top.y + top.height > transport.y) {
+        await cinema.screenshot({path:resolve(projectRoot,'artifacts/home-smoke/layout-failed.png')})
+        const styles = await cinema.locator('.lf-time-row').evaluate(e => { const result = []; for (; e; e = e.parentElement) result.push([e.className, getComputedStyle(e).display, getComputedStyle(e).visibility, e.offsetHeight]); return result })
+        throw new Error('Player bars overlap or are hidden: ' + JSON.stringify({width, top, transport, styles}))
+      }
+      await bar.getByRole('button',{name:'Subtitles',exact:true}).click()
+      await quickPanel.getByRole('heading',{name:'Subtitles'}).waitFor()
+      const panel = await quickPanel.boundingBox(), surface = await cinema.boundingBox()
+      assert.ok(panel && surface && panel.x >= surface.x - 1 && panel.x + panel.width <= surface.x + surface.width + 1 && panel.y + panel.height <= surface.y + surface.height + 1)
+      await cinema.screenshot({path:resolve(projectRoot,'artifacts/home-smoke/controls-' + width + '.png')})
+      if (width === 412 && !matroska && process.env.LANTERNFIN_TEST_TRACKS) {
+        const subtitle = quickPanel.locator('[data-choices] button[aria-pressed=false]').filter({hasNotText:/^Off$/}).first()
+        const language = await subtitle.innerText()
+        await subtitle.click()
+        await bar.getByRole('button',{name:'Subtitles',exact:true}).click()
+        assert.equal(await quickPanel.getByRole('button',{name:language,exact:true}).getAttribute('aria-pressed'), 'true')
+      }
+      await b.keyboard.press('Escape')
+      await quickPanel.waitFor({state:'hidden'})
+    }
+    await bar.getByRole('button',{name:'Audio tracks',exact:true}).click()
+    await quickPanel.getByRole('heading',{name:'Audio tracks'}).waitFor()
+    await b.keyboard.press('Escape')
+    if (!matroska) {
+      await bar.getByRole('button',{name:'Playback speed',exact:true}).click()
+      await quickPanel.getByRole('button',{name:'1.25×',exact:true}).click()
+      assert.equal(await cinema.locator('video').evaluate(v => v.playbackRate), 1.25)
+    }
     await b.getByRole('button', { name: /Playback tools/ }).click()
     const tools = b.getByRole('dialog', { name: 'Playback tools' })
     assert.match(await tools.getByLabel('Video quality').innerText(), /\d+ \u00d7 \d+/)

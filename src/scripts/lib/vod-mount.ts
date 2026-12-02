@@ -315,6 +315,7 @@ export async function mountVodPlayback(options: VodMountOptions): Promise<void> 
   function mountEmbeddedSrc() {
     mountedPlayer.src({
       src: preparedPlayback.playbackUrl,
+      title: options.nameHintSource,
       type: mime,
       isLive: false,
       resumeSeconds: options.resumePos,
