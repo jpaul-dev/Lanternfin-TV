@@ -10,13 +10,7 @@ export function openTVHomeSignin(platform:string) {
   const dialog = document.createElement('dialog')
   dialog.id = 'lf-tv-signin'
   dialog.setAttribute('aria-labelledby','lf-tv-signin-title')
-  dialog.innerHTML = `<style>
-  #lf-tv-signin{margin:auto;box-sizing:border-box;width:34rem;max-width:92vw;max-height:92vh;overflow:auto;background:#15241e;color:#f3faf6;border:1px solid #587567;border-radius:20px;padding:24px;text-align:center;font:18px/1.35 system-ui,sans-serif}
-  #lf-tv-signin::backdrop{background:#080e0bd9}#lf-tv-signin h2{font-size:1.6em;margin:.1em 0}#lf-tv-signin p{margin:.6em 0;color:#d0dfd5}#lf-tv-signin [hidden]{display:none!important}
-  #lf-tv-signin [data-qr] svg{display:block;margin:12px auto;background:white;width:min(28vh,230px);height:auto}
-  #lf-tv-signin button,#lf-tv-signin input{border:1px solid #688372;color:inherit;background:#22382c;border-radius:9px;padding:8px 12px;font:inherit;margin:4px}
-  #lf-tv-signin input{width:85%;background:#0d1811}#lf-tv-signin :focus{outline:3px solid #96e9b0;outline-offset:2px}
-  </style><h2 id="lf-tv-signin-title">Sign in with Home</h2><p data-message role="status"></p>
+  dialog.innerHTML = `<h2 id="lf-tv-signin-title">Sign in with Home</h2><p data-message role="status"></p>
   <div data-qr role="img" aria-label="Scan with your phone camera" hidden></div>
   <button data-local hidden>Use local Home address</button><button data-retry hidden>Get a new QR code</button>
   <div data-address-form hidden><label>Home address<input data-address autocomplete="off" spellcheck="false"></label><button data-go>Connect to Home</button></div>
@@ -38,7 +32,7 @@ export function openTVHomeSignin(platform:string) {
     if (!current) return
     const code = qrcode(0,'M')
     code.addData(local ? current.local : current.url); code.make()
-    q('qr').innerHTML = code.createSvgTag({cellSize:5,margin:20,scalable:true})
+    q('qr').innerHTML = code.createSvgTag({cellSize:5,margin:20,scalable:false})
     q('qr').hidden = false
     q('local').hidden = current.local === current.url
     q('local').textContent = local ? 'Use public Home address' : 'Use local Home address'

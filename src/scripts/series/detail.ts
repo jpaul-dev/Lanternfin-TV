@@ -1989,10 +1989,11 @@ function showUpNextOverlay(next) {
   if (host === playerWrap) host.classList.add("relative")
   upNextFocus = document.activeElement
   host.appendChild(upNextEl)
-  const controls = host.querySelector(".shaka-bottom-controls, .art-bottom, .vjs-control-bar")
+  const controls = Array.from(host.querySelectorAll(".shaka-bottom-controls, .lf-transport, .art-bottom > .art-progress, .art-controls, .vjs-control-bar"))
   function placeCard() {
     if (!upNextEl) return
-    const inset = Math.max(12,(controls?.offsetHeight || 0)+12)
+    const bottom = host.getBoundingClientRect().bottom
+    const inset = Math.max(12,...controls.filter(el=>el.offsetHeight>0).map(el=>bottom-el.getBoundingClientRect().top+12))
     const compact = host.clientHeight < upNextEl.scrollHeight + inset + 52
     host.classList.toggle("lf-up-next-compact",compact)
     upNextEl.style.bottom = (compact ? 8 : inset) + "px"
@@ -2001,7 +2002,7 @@ function showUpNextOverlay(next) {
   if (typeof ResizeObserver !== "undefined") {
     upNextLayout = new ResizeObserver(placeCard)
     upNextLayout.observe(host)
-    if (controls) upNextLayout.observe(controls)
+    for (const control of controls) upNextLayout.observe(control)
   }
   playNowBtn.focus({preventScroll:true})
 

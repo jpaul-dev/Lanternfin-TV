@@ -412,7 +412,8 @@ html[data-tv-overscan] :fullscreen .vjs-control-bar {
     overflow: auto;
     pointer-events: auto;
 }
-.lf-up-next-compact :is(.shaka-controls-container, .art-bottom, .lf-topbar, .vjs-control-bar) {
+#series-detail-player-wrap .lf-up-next-compact :is(.shaka-controls-container, .art-bottom, .lf-topbar, .vjs-control-bar) {
+    opacity: 0 !important;
     visibility: hidden !important;
     pointer-events: none !important;
 }

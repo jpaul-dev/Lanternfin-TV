@@ -1,3 +1,4 @@
+import '../../styles/home-signin.css'
 import { connectHome, disconnectHome, homeConnection, homeEnabled, homeHosted, homeRequest, homeStatus, homeSync } from './home-client'
 
 export function openHomeSettings(): void {
@@ -5,12 +6,7 @@ export function openHomeSettings(): void {
   const dialog = document.createElement('dialog')
   dialog.id = 'lanternfin-home-dialog'
   dialog.setAttribute('aria-labelledby', 'lf-home-title')
-  dialog.innerHTML = `<style>
-  #lanternfin-home-dialog{margin:auto;width:620px;max-width:92vw;max-height:88vh;overflow:auto;background:#13242e;color:#edf8f8;border:1px solid #4c777c;border-radius:24px;padding:32px;font:18px/1.5 system-ui,sans-serif}
-  #lanternfin-home-dialog::backdrop{background:#000b}#lanternfin-home-dialog h2{font-size:32px;line-height:1.2;margin:8px 0 16px}#lanternfin-home-dialog p{margin:12px 0;color:#bdd0d6}#lanternfin-home-dialog label{display:block;margin:18px 0 6px;font-size:15px}
-  #lanternfin-home-dialog input{width:100%;padding:13px;background:#0c1a22;color:#fff;border:1px solid #7c989d;border-radius:10px;font:inherit}
-  #lanternfin-home-dialog button{padding:12px 18px;margin:12px 8px 0 0;border:1px solid #6b9499;border-radius:12px;background:#223c47;color:#fff;font:inherit;cursor:pointer}#lanternfin-home-dialog button[data-connect]{background:#78dfce;color:#112a2b}#lanternfin-home-dialog :focus-visible{outline:3px solid #91f2df;outline-offset:4px}#lanternfin-home-dialog [hidden]{display:none}#lanternfin-home-dialog small{font-size:13px;color:#b5c8cd}#lanternfin-home-dialog [data-device]{font-size:14px}
-  </style><small>LANTERNFIN · AT HOME</small><h2 id="lf-home-title">One library. Every screen.</h2>
+  dialog.innerHTML = `<small>LANTERNFIN · AT HOME</small><h2 id="lf-home-title">One library. Every screen.</h2>
   <p>Share your saved accounts and movie / episode progress with your household. Each app can still play on its own.</p>
   <p><small>Connected LG TVs can also use Home for unsupported audio and PGS captions. Install the Home media tools once and keep the computer awake while those files play.</small></p>
   <div data-form><label for="lf-home-address">Home computer address</label><input id="lf-home-address" value="http://lanternfin.local:47820" autocomplete="off" spellcheck="false"><label for="lf-home-code">Pairing code from your phone or Home launcher</label><input id="lf-home-code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="Enter code"><p><small>On your signed-in phone, open Settings → Manage home connection → Get TV pairing code. Connecting shares this app’s saved Xtream accounts and online M3U playlists with paired household devices. Xtream movie and episode progress syncs across platforms. Local files and downloads stay on this device. Use this HTTP connection on a trusted home network.</small></p><button data-connect>Connect this app</button></div>
