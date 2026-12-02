@@ -77,7 +77,8 @@ function render() {
   if (state.page === 'home') {
     $('breadcrumb').textContent = 'Household setup'
     content.innerHTML = heading('LANTERNFIN HOME', 'Connect your household.', 'This computer hosts your library and keeps watch progress in sync. Keep it awake while using Home.') +
-      instruction(1, 'Prepare this computer', 'Install Node.js 24 and pnpm. In the project folder, run <code>pnpm install --frozen-lockfile</code> once.') +
+      instruction(1, 'Prepare this computer', 'Use Node.js 24 or newer. The wizard downloads the project tools on first setup.') +
+      (info?.projectTools ? '<p class="muted">Project tools installed.</p>' : actionButton('install-project-tools', 'Install Home tools')) +
       instruction(2, 'Sign in on your phone', 'Create a sign-in link and open it on your phone. It works for ten minutes. Add an Xtream account or an M3U playlist to your household library.') +
       '<div class="actions"><button class="primary" data-home="start">Start Home and get sign-in link</button><button class="secondary" data-home="status">Check status</button></div><div id="home-result" role="status" aria-live="polite"></div>' +
       instruction(3, 'Connect a TV', 'On the signed-in phone, open Settings → Manage home connection → Get TV pairing code. On the TV, choose Pair with Lanternfin Home and enter the address and code. Both devices need access to your home network for local setup.') +

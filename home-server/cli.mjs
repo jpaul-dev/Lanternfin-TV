@@ -19,9 +19,12 @@ async function control(state, action) {
 }
 function build() {
   console.log('Building the full Lanternfin web app. The first build can take a few minutes…')
-  // Execute a fixed package-manager command, never shell-interpolate paths or input.
-  const result = spawnSync(process.platform === 'win32' ? 'cmd.exe' : 'pnpm', process.platform === 'win32' ? ['/d', '/s', '/c', 'pnpm exec astro build --outDir dist/home'] : ['exec', 'astro', 'build', '--outDir', 'dist/home'], { cwd: root, stdio: 'inherit', windowsHide: true, env: { ...process.env, PUBLIC_APP_MODE: 'standalone', XTREAM_TV_BUILD: '0' } })
-  if (result.error || result.status !== 0) throw new Error('Build failed. Install Node.js 24 and pnpm, then run pnpm install in this folder.')
+  const astro = resolve(root, 'node_modules/astro/bin/astro.mjs')
+  const result = spawnSync(process.execPath, [astro, 'build', '--outDir', 'dist/home'], {
+    cwd: root, stdio: 'inherit', windowsHide: true,
+    env: { ...process.env, PUBLIC_APP_MODE: 'standalone', XTREAM_TV_BUILD: '0' },
+  })
+  if (result.error || result.status !== 0) throw new Error('Build failed. Use Install Home tools in setup.bat or sh setup.sh, then retry.')
 }
 async function main() {
   if (Number(process.versions.node.split('.')[0]) < 24) throw new Error('Lanternfin Home needs Node.js 24 or later.')

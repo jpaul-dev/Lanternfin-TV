@@ -4,7 +4,7 @@ Lanternfin Home runs the existing Lanternfin interface on a computer in your hom
 
 ## Graphical setup
 
-Open **setup.bat** on Windows or run **sh setup.sh** on macOS or Linux after installing Node.js 24, pnpm and the project dependencies. Choose **Set up Lanternfin Home**. The wizard runs on this computer, checks whether Home is running, and can start it and copy a sign-in link. Send the complete link privately to a household member. They can open it from a phone and add a source under Accounts. LG and Samsung developer installation is a separate walkthrough in the same window.
+Open **setup.bat** on Windows or run **sh setup.sh** on macOS or Linux after installing Node.js 24 or newer. Choose **Set up Lanternfin Home** and click **Install Home tools** if prompted. The wizard runs on this computer, checks whether Home is running, and can start it and copy a sign-in link. Send the complete link privately to a household member. They can open it from a phone and add a source under Accounts. LG and Samsung developer installation is a separate walkthrough in the same window.
 
 To sign a TV in, open **Settings → Manage home connection → Get TV pairing code** on a signed-in phone or computer. On the TV sign-in screen, choose **Pair with Lanternfin Home**, enter the local address and nine digits, and choose **Connect this app**. Codes work once for five minutes. A new code from the same phone replaces its last TV code. The TV needs network access to the Home computer. A phone using your optional public portal can issue a code for a TV at home. Older builds with **Set up with your phone** can use the Home connection in Settings if available, or update the app.
 

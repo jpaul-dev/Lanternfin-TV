@@ -40,7 +40,7 @@ export function createSetupServer({ root = resolve(here, '..'), service = create
         if (path === '/api/home' && request.method === 'POST') {
           const { action } = await body(request)
           if (!['status', 'start', 'code'].includes(action)) return json(response, 400, { error: 'Unknown Home action.' })
-          if (homeBusy) return json(response, 409, { error: 'Home setup is already running.' })
+          if (homeBusy || job?.state === 'running') return json(response, 409, { error: 'Wait for the current setup step to finish.' })
           if (Number(process.versions.node.split('.')[0]) < 24) return json(response, 400, { error: 'Install Node.js 24 or later to run Home.' })
           homeBusy = true
           try {
@@ -49,7 +49,7 @@ export function createSetupServer({ root = resolve(here, '..'), service = create
             })
             return json(response, 200, JSON.parse(stdout.trim().split(/\r?\n/).pop()))
           } catch {
-            return json(response, 400, { error: 'Home could not complete this step. Check Node.js 24, pnpm and the project dependencies. Run start.bat or ./start.sh for the detailed startup message.' })
+            return json(response, 400, { error: 'Home could not complete this step. Check Node.js 24 and choose Install Home tools if prompted. Run start.bat or ./start.sh for the detailed startup message.' })
           } finally { homeBusy = false }
         }
         if (path === '/api/status' && request.method === 'POST') {
@@ -57,7 +57,7 @@ export function createSetupServer({ root = resolve(here, '..'), service = create
         }
         if (path === '/api/job' && request.method === 'GET') { json(response, 200, { job }); return }
         if (path === '/api/actions' && request.method === 'POST') {
-          if (job?.state === 'running') { json(response, 409, { error: 'Wait for the current step to finish or cancel it.' }); return }
+          if (homeBusy || job?.state === 'running') { json(response, 409, { error: 'Wait for the current step to finish or cancel it.' }); return }
           const data = await body(request)
           if (!ACTIONS.includes(data.action)) { json(response, 400, { error: 'Unknown setup action.' }); return }
           const params = data.params && typeof data.params === 'object' && !Array.isArray(data.params) ? data.params : {}

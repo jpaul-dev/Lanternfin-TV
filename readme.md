@@ -6,8 +6,8 @@ A standalone TV player for your own media sources. Open the app, add a playlist,
 
 ## Set up your household
 
-1. Install Node.js 24 and pnpm. Open a terminal in this repository and run `pnpm install --frozen-lockfile`.
-2. Open **setup.bat** on Windows or run **sh setup.sh** on macOS or Linux. Choose **Set up Lanternfin Home** and generate a sign-in link. The same wizard can install the LG or Samsung TV app.
+1. Install Node.js 24 or newer on the computer that will host your library.
+2. Open **setup.bat** on Windows or run **sh setup.sh** on macOS or Linux. Choose **Set up Lanternfin Home**, click **Install Home tools** if prompted, and generate a sign-in link. The same wizard can install the LG or Samsung TV app.
 3. Open the entire link on your phone and add a playlist or Xtream account. In **Settings → Manage home connection**, get a TV pairing code. On the installed TV app choose **Pair with Lanternfin Home** and enter the displayed local address and code.
 
 Each household runs its own server. Keep it awake for browser playback and syncing. Public hosting is optional. For launcher commands, profile management, private storage, audio tools and remote access, read the [Home guide](home-server/README.md). For Apple setup and standalone playback, see the [iPhone and iPad guide](apple/README.md).
