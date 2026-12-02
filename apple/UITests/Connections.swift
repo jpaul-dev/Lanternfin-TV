@@ -9,7 +9,7 @@ final class Connections: XCTestCase {
         url.tap()
         url.typeText("http://127.0.0.1:47829/test.m3u\n")
         app.buttons["Open playlist"].tap()
-        let stream = app.buttons.containing(.staticText, identifier: "Audio check").first
+        let stream = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Audio check")).firstMatch
         XCTAssertTrue(stream.waitForExistence(timeout: 20))
         stream.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10))

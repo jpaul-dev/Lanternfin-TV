@@ -46,7 +46,8 @@ jobs:
           fixture=$!
           trap 'kill "$fixture" || true' EXIT
           for family in iPhone iPad; do
-            udid=$(xcrun simctl list devices available -j | FAMILY="$family" python3 -c "import json,os,sys; ds=json.load(sys.stdin)['devices']; print(next(d['udid'] for r in reversed(sorted(ds)) if '.iOS-' in r for d in ds[r] if d['name'].startswith(os.environ['FAMILY'])))")
+            sdk_runtime=iOS-$(xcrun --sdk iphonesimulator --show-sdk-version | tr . -)
+            udid=$(xcrun simctl list devices available -j | RUNTIME="$sdk_runtime" FAMILY="$family" python3 -c "import json,os,sys; ds=json.load(sys.stdin)['devices']; print(next(d['udid'] for r in ds if r.endswith('.'+os.environ['RUNTIME']) for d in ds[r] if d['name'].startswith(os.environ['FAMILY'])))")
             xcrun simctl boot "$udid" || true
             xcrun simctl bootstatus "$udid" -b
             xcodebuild -quiet -project Lanternfin.xcodeproj -scheme Lanternfin -destination "id=$udid" -parallel-testing-enabled NO -derivedDataPath Build/simulator -resultBundlePath "Build/$family.xcresult" test-without-building
