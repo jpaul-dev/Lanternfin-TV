@@ -18,10 +18,10 @@ const KEY_MODALITY_WINDOW_MS = 200
 const SELECT_DEFER_MS = 20
 
 const bufferCache = new Map<UiSoundKind, Promise<AudioBuffer | null>>()
-let lastNavPlayAt = 0
-let lastNavKeyAt = 0
-let lastActivateKeyAt = 0
-let lastPointerDownAt = 0
+let lastNavPlayAt = -Infinity
+let lastNavKeyAt = -Infinity
+let lastActivateKeyAt = -Infinity
+let lastPointerDownAt = -Infinity
 let pendingSelectTimer: ReturnType<typeof setTimeout> | null = null
 
 function getContext(): AudioContext | null {
