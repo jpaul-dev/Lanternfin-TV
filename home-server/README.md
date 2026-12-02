@@ -28,6 +28,14 @@ Home reads the configured provider’s catalog on demand, checks for updates aft
 
 The **Because you watched** row on the Home dashboard uses the selected viewer’s progress for the active Xtream source. Completed titles and substantial partial views can seed it. It groups episode progress by series, skips started titles and hidden categories, and explains each pick using shared credits, genres, synopsis terms or provider categories. A profile with insufficient history or matches gets an empty-state message. Standalone apps keep their existing browsing experience.
 
+### Weekly Wikidata updates
+
+Home downloads a film and television reference catalog when it has a shared source, then checks hourly whether its copy is seven days old. It requests the same public exports for every household. The download runs in the background and stores a compact SQLite copy in the Home data directory. Set `LANTERNFIN_HOME_WIKIDATA=0` before starting Home to pause downloads and keep using the last copy. An interrupted or failed refresh keeps the last complete snapshot available.
+
+The export follows instances and subclasses of [film](https://www.wikidata.org/wiki/Q11424) and [television series](https://www.wikidata.org/wiki/Q5398426). It uses English labels and original titles, the earliest listed publication year (also the start year for series), and English labels for genres, directors and cast. The bulk data comes from the [QLever Wikidata mirror](https://qlever.dev/wikidata). Wikidata's structured data is [CC0](https://www.wikidata.org/wiki/Wikidata:Licensing).
+
+Matching takes place on the Home computer. A title needs a normalized name, a release year and exactly one matching work of the same type. Home keeps provider-supplied fields and fills missing ones from the match. A later correction can remove a match and its imported credits. The coverage report shows the last successful download, how many entries matched, and how many gained metadata. Each provider edition counts as one catalog entry. Individual episodes are excluded from matching.
+
 ## Start and stop
 
 Install Node.js 24 and pnpm, then run `pnpm install` in the repository once. On Windows, double-click `start.bat`. On macOS or Linux, run `./start.sh` (or `sh start.sh`). The first start builds the web app. The launcher opens the local portal with a sign-in link and prints the link and an eight-digit code.

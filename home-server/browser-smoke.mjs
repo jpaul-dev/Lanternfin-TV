@@ -10,8 +10,14 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { startServer, localAddresses, projectRoot } from './server.mjs'
 import { sourceKey } from '../shared/home-protocol.mjs'
+import { openWikidata } from './wikidata.mjs'
 
 const dataDir = await mkdtemp(resolve(tmpdir(), 'lanternfin-browser-test-'))
+const wiki = openWikidata(resolve(dataDir,'wikidata.sqlite'))
+wiki.exec(`INSERT INTO wd_names VALUES('vod','northern lights','2005','Q1');
+  INSERT INTO wd_facts(kind,item,director) VALUES('vod','Q1','["A. Shore"]');
+  UPDATE wd_state SET snapshot=1,state='ready'`)
+wiki.close()
 const media = process.env.LANTERNFIN_TEST_MEDIA
 const matroska = /\.mkv$/i.test(media || '')
 const extension = matroska && !process.env.LANTERNFIN_TEST_DISGUISED_MP4 ? 'mkv' : 'mp4'
@@ -70,7 +76,7 @@ const provider = createServer(async (req, res) => {
     : liveTest && action === 'get_live_streams' ? [43,44,45].map(id=>({stream_id:id,name:'Test channel '+id,category_id:'1',stream_type:'live'}))
     : action === 'get_vod_streams' ? [movie,
       {stream_id:49,name:'Lantern at Sea',director:'A. Shore',category_id:'1'},
-      {stream_id:50,name:'Northern Lights',director:'A. Shore',category_id:'1'}]
+      {stream_id:50,name:'Northern Lights',year:'2005',category_id:'1'}]
     : action === 'get_vod_info' ? { info: { name: movie.name, plot: 'A local fixture for testing household playback.', duration_secs: 120 }, movie_data: movie }
     : []
   res.end(JSON.stringify(data))
@@ -120,6 +126,7 @@ async function checkHousehold() {
   await tab.getByRole('link',{name:'Catalog coverage',exact:true}).click()
   await tab.getByRole('region',{name:'Movies coverage'}).waitFor()
   assert.match(await tab.getByRole('region',{name:'Movies coverage'}).innerText(),/Director\s+2 · 67%/)
+  await tab.getByText('Wikidata matched 1 of 3 and supplied missing genres or credits for 1.').waitFor()
   await tab.close()
   // Updating one title reaches a second live browser without replacing its account ID.
   const row = app.store.snapshot().rows.find(r => r.key === progressRow)

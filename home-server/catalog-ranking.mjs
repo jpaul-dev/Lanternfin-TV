@@ -1,4 +1,4 @@
-// All inputs are provider metadata or the selected viewer's local progress.
+// Ranking uses the Home catalog and the selected viewer's local progress.
 const missing = /^(?:n\/?a|none|null|undefined|unknown|not available|no (?:description|overview|plot|synopsis)(?: available)?)[.!]?$/i
 function text(value, limit = 200) {
   if (typeof value !== 'string' && typeof value !== 'number') return ''
@@ -39,8 +39,14 @@ export function coverage(titles) {
     const group = titles.filter(t => t.kind === kind)
     summary[kind] = { total: group.length, yearFromTitle: group.filter(t=>t.yearFromTitle).length }
     for (const field of fields) summary[kind][field] = group.reduce((n,t) => n + Number(Boolean(t[field]?.length)), 0)
+    for (const title of group) countWikidata(summary[kind],title,1)
   }
   return summary
+}
+export function countWikidata(counts,title,delta) {
+  if (!title.wikidata) return
+  counts.matched = (counts.matched || 0) + delta
+  if (title.wikidata.fields.length) counts.enriched = (counts.enriched || 0) + delta
 }
 function identity(t) {
   // Strip delivery labels only. Keep a known release year to distinguish remakes.
@@ -98,7 +104,10 @@ export function recommend(db,source,summary,history,hidden = {}) {
     }
     const t = lookedUp.get(key)
     if (!t || !allowed(t)) continue
-    if (p.completed || p.position > 0) seen.add(identity(t))
+    if (p.completed || p.position > 0) {
+      seen.add(identity(t))
+      if (t.wikidata) seen.add(t.wikidata.item)
+    }
     if (!p.completed && !(p.position >= 300 && p.duration > 0 && p.position / p.duration >= 0.2)) continue
     seeds.set(t,Math.max(row.changed,seeds.get(t) || 0))
   }
@@ -138,8 +147,9 @@ export function recommend(db,source,summary,history,hidden = {}) {
     for (const {id} of candidates.iterate(JSON.stringify([...wanted.values()]),source,seed.kind)) {
       const t = JSON.parse(lookup.get(source,seed.kind,id).data)
       const group = identity(t)
-      if (seen.has(group) || !allowed(t)) continue
+      if (seen.has(group) || seen.has(t.wikidata?.item) || !allowed(t)) continue
       seen.add(group)
+      if (t.wikidata) seen.add(t.wikidata.item)
       const matches = [...featuresOf(t).keys()].filter(k=>wanted.has(k)).map(k=>wanted.get(k))
       results.push({kind:t.kind,id:t.id,name:t.name,year:t.year,reasons:reasons(matches)})
       if (results.length === 10) break

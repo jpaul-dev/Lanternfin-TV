@@ -304,6 +304,7 @@ export async function startServer(options = {}) {
     throw e
   }
   await saveRuntime()
+  if (options.runtime !== false && process.env.LANTERNFIN_HOME_WIKIDATA !== '0') catalog.startWikidata()
   if (options.mdns !== false && addresses.length) {
     try {
       const { default: ciao } = await import('@homebridge/ciao')

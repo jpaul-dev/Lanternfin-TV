@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import { upstream } from './relay.mjs'
 import { parseM3U } from '../src/scripts/lib/m3u-parser.ts'
-import { coverage, fields, createTerms, indexFeatures, descriptiveFields, markedYear, recommend, titleFromProvider } from './catalog-ranking.mjs'
+import { coverage, fields, createTerms, indexFeatures, descriptiveFields, markedYear, recommend, titleFromProvider, countWikidata } from './catalog-ranking.mjs'
+import { openWikidata, snapshotState, matcher, providerOnly } from './wikidata.mjs'
 
 const db = new DatabaseSync(workerData.file)
 db.exec(`PRAGMA journal_mode=WAL;
@@ -47,6 +48,69 @@ if (db.prepare('PRAGMA user_version').get().user_version < 1) {
   } catch (error) { db.exec('ROLLBACK'); throw error }
 }
 const edition = source => db.prepare('SELECT version,indexed,summary FROM editions WHERE source=?').get(source)
+const wiki = openWikidata(workerData.wikidataFile)
+const match = matcher(wiki)
+db.exec('CREATE TABLE IF NOT EXISTS wikidata_editions(source TEXT PRIMARY KEY, snapshot INTEGER, cursor INTEGER)')
+const checkpoint = db.prepare('INSERT OR REPLACE INTO wikidata_editions VALUES(?,?,?)')
+const writeTitle = db.prepare('UPDATE titles SET data=? WHERE source=? AND kind=? AND id=?')
+const writeStats = db.prepare('UPDATE editions SET summary=? WHERE source=?')
+const removeTerm = db.prepare('DELETE FROM catalog_terms WHERE source=? AND kind=? AND term=? AND id=?')
+
+function replaceTitle(key,before,title,stats) {
+  const counts = stats[title.kind]
+  for (const field of fields) counts[field] += Number(Boolean(title[field]?.length))-Number(Boolean(before[field]?.length))
+  counts.yearFromTitle += Number(Boolean(title.yearFromTitle))-Number(Boolean(before.yearFromTitle))
+  countWikidata(counts,before,-1)
+  countWikidata(counts,title,1)
+  indexFeatures(removeTerm,key,before)
+  indexFeatures(insertTerm,key,title)
+  writeTitle.run(JSON.stringify(title),key,title.kind,title.id)
+}
+
+// Pin a single committed export while updating a batch of titles, including its checkpoint.
+function withSnapshot(work) {
+  wiki.exec('BEGIN')
+  try { return work(snapshotState(wiki).snapshot) }
+  finally { wiki.exec('ROLLBACK') }
+}
+function applyBatch() {
+  return withSnapshot(stamp=>{
+    if (!stamp) return false
+    const source = db.prepare(`SELECT e.source,e.summary,CASE WHEN w.snapshot=? THEN w.cursor ELSE 0 END AS cursor
+      FROM editions e LEFT JOIN wikidata_editions w USING(source)
+      WHERE w.snapshot IS NULL OR w.snapshot<>? OR w.cursor>=0 LIMIT 1`).get(stamp,stamp)
+    if (!source) return false
+    const rows = db.prepare('SELECT rowid,data FROM titles NOT INDEXED WHERE rowid>? AND source=? ORDER BY rowid LIMIT 400').all(source.cursor,source.source)
+    const stats = JSON.parse(source.summary)
+    db.exec('BEGIN')
+    try {
+      for (const row of rows) {
+        const before = JSON.parse(row.data), title = providerOnly({...before})
+        match(title)
+        if (JSON.stringify(title.wikidata) !== JSON.stringify(before.wikidata) ||
+            title.wikidata?.fields.some(field=>JSON.stringify(title[field]) !== JSON.stringify(before[field]))) {
+          replaceTitle(source.source,before,title,stats)
+        }
+      }
+      writeStats.run(JSON.stringify(stats),source.source)
+      checkpoint.run(source.source,stamp,rows.length === 400 ? rows.at(-1).rowid : -1)
+      db.exec('COMMIT')
+    } catch (error) { db.exec('ROLLBACK'); throw error }
+    return true
+  })
+}
+let applying = false
+function scheduleMatches() {
+  if (applying) return
+  applying = true
+  function step() {
+    try { if (applyBatch()) { setImmediate(step); return } }
+    catch { console.warn('Local Wikidata matching paused. Home will retry.') }
+    applying = false
+  }
+  setImmediate(step)
+}
+scheduleMatches()
 async function providerText(url, signal) {
   const { response } = await upstream(url, {signal}, 0, workerData.blocked)
   try {
@@ -107,7 +171,7 @@ async function providerCatalog(source, signal) {
   }
   throw Error('Catalog unavailable')
 }
-function save(key,version,titles) {
+function save(key,version,titles,stamp) {
   const detailRows = new Map(db.prepare('SELECT * FROM details WHERE source=?').all(key).map(r=>[r.kind+'/'+r.id,r]))
   const insert = db.prepare('INSERT INTO titles VALUES(?,?,?,?)')
   db.exec('BEGIN')
@@ -122,10 +186,12 @@ function save(key,version,titles) {
         keep.run(key,t.kind,t.id,t.name,detail.data)
         Object.assign(t,JSON.parse(detail.data))
       }
+      if (stamp) match(t)
       insert.run(key,t.kind,t.id,JSON.stringify(t))
       indexFeatures(insertTerm,key,t)
     }
     db.prepare('INSERT OR REPLACE INTO editions VALUES(?,?,?,?)').run(key,version,Date.now(),JSON.stringify(coverage(titles)))
+    checkpoint.run(key,stamp,-1)
     db.exec('COMMIT')
   } catch (error) { db.exec('ROLLBACK'); throw error }
 }
@@ -142,7 +208,7 @@ function refresh({key,source,version},force) {
   const deadline = setTimeout(()=>controller.abort(),120000)
   void providerCatalog(source,controller.signal).then(titles=>{
     if (controller.signal.aborted) throw Error('Refresh canceled')
-    save(key,version,titles)
+    withSnapshot(stamp=>save(key,version,titles,stamp))
     for (const detail of queuedDetails.values()) addDetail(detail)
     failures.delete(key)
   }).catch(()=>{ if (jobs.get(key)?.controller === controller) failures.set(key,{version,time:Date.now()}) })
@@ -153,45 +219,42 @@ function drop(key) {
   jobs.delete(key); failures.delete(key)
   db.exec('BEGIN')
   try {
-    for (const table of ['catalog_terms','titles','details','editions']) db.prepare('DELETE FROM '+table+' WHERE source=?').run(key)
+    for (const table of ['catalog_terms','titles','details','editions','wikidata_editions']) db.prepare('DELETE FROM '+table+' WHERE source=?').run(key)
     db.exec('COMMIT')
   } catch (error) { db.exec('ROLLBACK'); throw error }
 }
 function addDetail({key,kind,id,info}) {
   const row = db.prepare('SELECT data FROM titles WHERE source=? AND kind=? AND id=?').get(key,kind,id)
   if (!row) return
-  const title=JSON.parse(row.data), incoming=titleFromProvider(kind,{...info,id,name:title.name})
+  const before=JSON.parse(row.data), title=providerOnly({...before}), incoming=titleFromProvider(kind,{...info,id,name:title.name})
   if (!incoming) return
   const extra = db.prepare('SELECT data FROM details WHERE source=? AND kind=? AND id=?').get(key,kind,id)
   const patch=extra ? JSON.parse(extra.data) : {}, stats=JSON.parse(edition(key).summary)
-  const before = {...title}
   let changed=false
   for (const field of fields) {
     if (field === 'year' && incoming.year && !incoming.yearFromTitle && title.yearFromTitle) {
-      stats[kind].yearFromTitle--
       patch.yearFromTitle = title.yearFromTitle = false
       patch.year = incoming.year
       changed = true
     }
     if (field === 'year' && incoming.yearFromTitle) continue
     if (!incoming[field]?.length || JSON.stringify(incoming[field]) === JSON.stringify(title[field])) continue
-    if (!title[field]?.length) stats[kind][field]++
     title[field]=patch[field]=incoming[field]; changed=true
   }
   if (!changed) return
+  withSnapshot(stamp=>{ if (stamp) match(title) })
   db.exec('BEGIN')
   try {
-    // Use the old terms to address each composite key directly on large catalogs.
-    indexFeatures(db.prepare('DELETE FROM catalog_terms WHERE source=? AND kind=? AND term=? AND id=?'),key,before)
-    indexFeatures(insertTerm,key,title)
+    replaceTitle(key,before,title,stats)
     db.prepare('INSERT OR REPLACE INTO details VALUES(?,?,?,?,?)').run(key,kind,id,title.name,JSON.stringify(patch))
-    db.prepare('UPDATE titles SET data=? WHERE source=? AND kind=? AND id=?').run(JSON.stringify(title),key,kind,id)
-    db.prepare('UPDATE editions SET summary=? WHERE source=?').run(JSON.stringify(stats),key)
+    writeStats.run(JSON.stringify(stats),key)
     db.exec('COMMIT')
   } catch (error) { db.exec('ROLLBACK'); throw error }
 }
 function handle(msg) {
   const {key,action}=msg
+  scheduleMatches()
+  if (action === 'wikidata') return {}
   if (action === 'drop') { drop(key); return {} }
   if (action === 'detail') {
     refresh(msg,false)
@@ -203,7 +266,12 @@ function handle(msg) {
   refresh(msg,msg.force)
   const old=edition(key)
   const result={indexed:old?.indexed || null,refreshing:jobs.has(key),failed:failures.has(key),type:msg.source.type}
-  if (action === 'coverage') return {...result,coverage:old ? JSON.parse(old.summary) : null}
+  if (action === 'coverage') {
+    const {snapshot,state,retry} = snapshotState(wiki)
+    const local = db.prepare('SELECT snapshot,cursor FROM wikidata_editions WHERE source=?').get(key)
+    return {...result,coverage:old ? JSON.parse(old.summary) : null,wikidata:{snapshot,state,retry,
+      matching:Boolean(old && snapshot && (local?.snapshot !== snapshot || local.cursor !== -1))}}
+  }
   if (!old || !msg.history.length || msg.source.type !== 'xtream') return {...result,seed:null,items:[],empty:'no-history'}
   return {...result,...recommend(db,key,JSON.parse(old.summary),msg.history,msg.hidden)}
 }
