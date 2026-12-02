@@ -11,8 +11,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const target = process.argv[2]
 if (!['webos', 'tizen', 'browser'].includes(target)) throw new Error('Usage: node scripts/build-tv.mjs webos|tizen|browser')
 const out = resolve(root, 'dist', 'tv', target)
-const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
-const dirty = !!execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], { cwd: root, encoding: 'utf8' }).trim()
+const archiveRevision = (await readFile(resolve(root, 'scripts/archive-revision.txt'), 'utf8')).trim()
+const fromArchive = /^[a-f0-9]{40}$/.test(archiveRevision)
+const commit = fromArchive ? archiveRevision : execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
+// An extracted archive has no working-tree history to verify.
+const dirty = fromArchive || !!execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], { cwd: root, encoding: 'utf8' }).trim()
 await mkdir(out, { recursive: true })
 const result = await build({
   configFile: false, root, publicDir: false,

@@ -42,3 +42,6 @@
 *.webm   binary
 *.gz     binary
 *.zip    binary
+
+# Keep the TV build revision available to people installing a source ZIP.
+scripts/archive-revision.txt export-subst

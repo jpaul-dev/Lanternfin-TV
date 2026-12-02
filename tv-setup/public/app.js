@@ -81,7 +81,7 @@ function render() {
       (info?.projectTools ? '<p class="muted">Project tools installed.</p>' : actionButton('install-project-tools', 'Install Home tools')) +
       instruction(2, 'Sign in on your phone', 'Create a sign-in link and open it on your phone. It works for ten minutes. Add an Xtream account or an M3U playlist to your household library.') +
       '<div class="actions"><button class="primary" data-home="start">Start Home and get sign-in link</button><button class="secondary" data-home="status">Check status</button></div><div id="home-result" role="status" aria-live="polite"></div>' +
-      instruction(3, 'Connect a TV', 'On the signed-in phone, open Settings → Manage home connection → Get TV pairing code. On the TV, choose Pair with Lanternfin Home and enter the address and code. Both devices need access to your home network for local setup.') +
+      instruction(3, 'Connect a TV', 'On the TV, choose Sign in with Home. Scan the QR code with your signed-in phone and tap Yes, sign in. If you use the phone app, tap Open in Lanternfin first. Keep the TV and Home computer on the same network.') +
       goButton('choose', 'Install the LG or Samsung app')
   } else if (state.page === 'choose') {
     content.innerHTML = heading('FROM YOUR COMPUTER TO YOUR COUCH', 'A new home for<br><em>your favorite streams.</em>', 'Let’s get Lanternfin running on your TV. Pick your screen and we’ll guide you through the rest—no commands to memorize.') +
