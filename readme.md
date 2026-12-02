@@ -34,7 +34,7 @@ If someone already runs Home, ask them for an invite and start at step 3. For a 
 
 ## Guides and source
 
-The [Home handbook](https://github.com/jpaul-dev/Lanternfin-TV/blob/ports/webos-tizen/home-server/README.md) covers invites, profile PINs, backups, optional remote access, and audio and subtitle compatibility. The [release notes](https://github.com/jpaul-dev/Lanternfin-TV/releases/tag/v0.1.0-alpha.1) list the signed Android downloads, TV packages, checksums, and corresponding source revisions.
+The [Home handbook](https://github.com/jpaul-dev/Lanternfin-TV/tree/ports/webos-tizen/home-server#readme) covers invites, profile PINs, backups, optional remote access, and audio and subtitle compatibility. The [release notes](https://github.com/jpaul-dev/Lanternfin-TV/releases/tag/v0.1.0-alpha.1) list the signed Android downloads, TV packages, checksums, and corresponding source revisions.
 
 Development of the full suite is on the [`ports/webos-tizen` branch](https://github.com/jpaul-dev/Lanternfin-TV/tree/ports/webos-tizen). Use Node.js 24 and pnpm 10.31.0 there. Run `pnpm install --frozen-lockfile --ignore-scripts`, then `pnpm test` and `pnpm home:build`.
 
