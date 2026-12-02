@@ -1,7 +1,7 @@
 // Run after home:build. Optional local test movie: LANTERNFIN_TEST_MEDIA.
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'node:http'
-import { mkdtemp, rm, mkdir, stat } from 'node:fs/promises'
+import { mkdtemp, rm, mkdir, stat, readFile } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
@@ -16,8 +16,31 @@ const media = process.env.LANTERNFIN_TEST_MEDIA
 const matroska = /\.mkv$/i.test(media || '')
 const extension = matroska && !process.env.LANTERNFIN_TEST_DISGUISED_MP4 ? 'mkv' : 'mp4'
 let mediaRequests = 0
+const liveTest = process.env.LANTERNFIN_TEST_LIVE_FFMPEG
+const liveStarts = new Map()
+if (liveTest) {
+  await promisify(execFile)(liveTest, ['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=24',
+    '-f','lavfi','-i','sine=f=440:r=48000','-t','120','-c:v','libx264','-preset','ultrafast',
+    '-g','48','-sc_threshold','0','-c:a','aac','-f','hls','-hls_time','2','-hls_list_size','0',
+    '-hls_segment_filename',resolve(dataDir,'segment%d.ts'),resolve(dataDir,'test.m3u8')])
+}
 const provider = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://fixture')
+  if (liveTest && url.pathname.endsWith('.m3u8')) {
+    const start = liveStarts.get(url.pathname)
+    if (!start) liveStarts.set(url.pathname, Date.now())
+    res.setHeader('Content-Type','application/vnd.apple.mpegurl')
+    // The second channel returns a bad first manifest, then a healthy feed.
+    if (!start && url.pathname.endsWith('/44.m3u8')) return res.end('incomplete')
+    const seq = Math.min(51, Math.floor((Date.now() - (start || Date.now())) / 2000))
+    return res.end(['#EXTM3U','#EXT-X-VERSION:3','#EXT-X-TARGETDURATION:2','#EXT-X-MEDIA-SEQUENCE:' + seq,
+      ...Array.from({length:8},(_,i) => '#EXTINF:2.0,\n/segment' + (seq+i) + '.ts'),''].join('\n'))
+  }
+  if (liveTest && /^\/segment\d+\.ts$/.test(url.pathname)) {
+    const segment = await readFile(resolve(dataDir,url.pathname.slice(1)))
+    res.writeHead(200,{'Content-Type':'video/mp2t','Content-Length':segment.length})
+    return res.end(segment)
+  }
   if (url.pathname.endsWith('.' + extension) && media) {
     mediaRequests++
     const size = (await stat(media)).size, range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '')
@@ -30,6 +53,8 @@ const provider = createServer(async (req, res) => {
   const action = url.searchParams.get('action')
   const data = !action ? { user_info: { auth: 1, status: 'Active', username: 'fixture', exp_date: '2100000000', max_connections: '5' }, server_info: { url: 'fixture', timezone: 'UTC' } }
     : action === 'get_vod_categories' ? [{ category_id: '1', category_name: 'Test movies' }]
+    : liveTest && action === 'get_live_categories' ? [{category_id:'1',category_name:'Live tests'}]
+    : liveTest && action === 'get_live_streams' ? [43,44].map(id=>({stream_id:id,name:'Test channel '+id,category_id:'1',stream_type:'live'}))
     : action === 'get_vod_streams' ? [movie]
     : action === 'get_vod_info' ? { info: { name: movie.name, plot: 'A local fixture for testing household playback.', duration_secs: 120 }, movie_data: movie }
     : []
@@ -273,7 +298,76 @@ async function checkHousehold() {
   assert.equal(await b.getByRole('button', { name: 'Alex', exact: true }).getAttribute('aria-current'),'true')
   await b.getByRole('button', { name: 'Household', exact: true }).click()
   await b.waitForURL(base + '/')
+  await b.goto(base + '/viewers/')
+  await b.getByRole('button', {name:'Manage profiles'}).click()
+  await b.getByRole('button', {name:'Alex',exact:true}).click()
+  const editor = b.getByRole('dialog')
+  const longName = 'W'.repeat(40)
+  await editor.getByLabel('Profile name').fill(longName)
+  await editor.getByLabel(/New PIN/).fill('1482')
+  await editor.getByRole('button',{name:'Save changes'}).click()
+  await editor.waitFor({state:'hidden'})
+  await b.getByRole('button',{name:'Done',exact:true}).click()
+  for (const width of [320,557,1440]) {
+    await b.setViewportSize({width,height:720})
+    await b.waitForFunction(width => {
+      const names = [...document.querySelectorAll('.viewer-name')]
+      const household = names.find(n=>n.textContent==='Household')
+      return innerWidth === width && names.length === 2 && names.every(n=>n.scrollWidth <= n.clientWidth + 1)
+        && document.documentElement.scrollWidth <= width && household
+        && household.clientHeight < parseFloat(getComputedStyle(household).lineHeight) * 1.5
+    }, width, {timeout:5000})
+  }
+  await b.getByRole('button',{name:longName,exact:true}).click()
+  await editor.getByLabel('Current PIN').fill('9999')
+  await editor.getByRole('button',{name:'Unlock'}).click()
+  await editor.getByRole('status').filter({hasText:'Incorrect profile PIN'}).waitFor()
+  await editor.getByLabel('Current PIN').fill('1482')
+  await editor.getByRole('button',{name:'Unlock'}).click()
+  await b.waitForURL(base + '/')
+  const freshTab = await second.newPage()
+  await freshTab.goto(base + '/movies/')
+  await freshTab.waitForURL(base + '/viewers/')
+  await freshTab.close()
+  assert.equal(app.store.viewers().find(v => v.id === viewer.id).name,longName)
   assert.deepEqual(errors, [])
+  if (liveTest) {
+    await a.goto(base + '/livetv/')
+    let grants = 0
+    a.on('request', req => { if (req.url().endsWith('/_home/media-ticket') && req.postDataJSON()?.path) grants++ })
+    async function expectEngine(name, lastFailure) {
+      await a.locator('.lf-cinema').hover({position:{x:12,y:12}})
+      await a.getByRole('button',{name:'Playback tools',exact:true}).click()
+      const tools = a.getByRole('dialog',{name:'Playback tools'})
+      await tools.getByRole('button',{name:'Audio diagnostics'}).click()
+      await tools.locator('dt').filter({hasText:'Playback engine'}).locator('+ dd').filter({hasText:name}).waitFor()
+      if (lastFailure) await tools.locator('dt').filter({hasText:'Last engine failure'}).locator('+ dd').filter({hasText:lastFailure}).waitFor()
+      await tools.getByRole('button',{name:'Close playback tools'}).click()
+    }
+    for (const id of [43,44]) {
+      const before = grants
+      await a.locator('button[data-role=play][title="Test channel ' + id + '"]').click()
+      await a.waitForFunction(() => { const v = document.querySelector('.lf-cinema video'); return v?.videoWidth && !v.paused && v.currentTime > 0 },null,{timeout:45000})
+      const video = a.locator('.lf-cinema video')
+      await expectEngine(id === 44 ? 'shaka' : 'hls.js', id === 44 ? 'manifestParsingError' : undefined)
+      if (id === 44) await video.evaluate(v=>v.dispatchEvent(new Event('stalled')))
+      const at = await video.evaluate(v=>v.currentTime)
+      // Check actual decoded frames and elapsed media time, past the reported
+      // 5–10 second cycle and the stream page's 30 second stall watchdog.
+      await a.waitForTimeout(id === 44 ? 42000 : 15000)
+      const end = await video.evaluate(v=>({time:v.currentTime,frames:v.getVideoPlaybackQuality().totalVideoFrames,playing:!v.paused && !v.error}))
+      assert.ok(end.playing && end.frames > 100 && end.time - at > (id === 44 ? 38 : 11), JSON.stringify(end))
+      if (id === 43) {
+        await video.evaluate(v=>v.dispatchEvent(new Event('error')))
+        await expectEngine('shaka')
+        await a.waitForFunction(() => { const v=document.querySelector('.lf-cinema video'); return v?.videoWidth && !v.paused && v.readyState >= 3 })
+        await a.waitForTimeout(2200)
+        assert.ok(await video.evaluate(v=>!v.paused && v.readyState >= 2 && !v.error))
+      }
+      assert.equal(grants-before,1,'channel must keep its playback session')
+      console.log('PASS: live channel ' + id + ' advanced ' + (end.time-at).toFixed(1) + ' seconds on one session.')
+    }
+  }
   console.log('PASS: paired household browser integration checks completed.')
 }
 try { await checkHousehold() } finally {

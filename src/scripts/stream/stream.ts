@@ -2248,7 +2248,7 @@ async function mountEmbeddedPlayer(backend, opts) {
     if (!lastPlayContext?.started) return
     const mediaEl = vjs.getMediaElement?.() ?? getPlayerWrap()?.querySelector("video")
     // The browser fires pause right before ended - don't record that as a user pause.
-    if (mediaEl?.ended) return
+    if (mediaEl?.ended || mediaEl?.error || mediaEl?.readyState === 0) return
     pausedWasLive = !catchupSession
     pausedAtAbsUtcMs = catchupSession
       ? catchupSession.timelineStartUtcMs + (vjs.currentTime() || 0) * 1000
@@ -3046,7 +3046,19 @@ function performStallRetune(trigger) {
 
 function armStallSentinel() {
   if (stallSentinel) clearTimeout(stallSentinel)
-  stallSentinel = setTimeout(() => performStallRetune("stall-sentinel"), STALL_AUTO_TUNE_MS)
+  const seq = playSeq
+  const media = vjs?.getMediaElement?.()
+  const at = media?.currentTime
+  stallSentinel = setTimeout(() => {
+    stallSentinel = null
+    if (seq !== playSeq || media !== vjs?.getMediaElement?.()) return
+    if (media && (media.paused && lastPlayContext?.started || Math.abs(media.currentTime - at) > 0.25)) {
+      if (!media.paused && media.readyState < 3) armStallSentinel()
+      else hideBufferingChip()
+      return
+    }
+    performStallRetune("stall-sentinel")
+  }, STALL_AUTO_TUNE_MS)
 }
 
 function clearStallSentinel() {

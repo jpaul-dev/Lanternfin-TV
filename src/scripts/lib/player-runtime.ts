@@ -1314,7 +1314,9 @@ function attachHlsToVideo(
       codecState.errorDetail = status ? `${data.details} (HTTP ${status})` : String(data.details)
     }
     const ErrorTypes = Hls.ErrorTypes
-    if (data.type === ErrorTypes.NETWORK_ERROR && netRecover < 2) {
+    // startLoad can resume an existing manifest. With no levels, calling it
+    // after a fatal manifest error leaves the player waiting indefinitely.
+    if (data.type === ErrorTypes.NETWORK_ERROR && hls.levels?.length && netRecover < 2) {
       netRecover++
       telemetry?.emit("recover", `network: ${data?.details || "error"}`)
       try { hls.startLoad() } catch {}
@@ -1399,6 +1401,7 @@ async function attachShaka(
   onGiveUp: (detail: string) => void,
   isCurrent: () => boolean,
   telemetry?: PlaybackTelemetry,
+  mime?: string,
 ): Promise<void> {
   const existing = active.get()
   if (existing) {
@@ -1424,7 +1427,8 @@ async function attachShaka(
     }
   }
   const player = new shaka.Player()
-  const handle = { destroy: () => { void player.destroy() }, player }
+  const handle = { destroy: () => player.destroy(), player }
+  if (mime) active.set(handle)
   configureShakaDrmAndAuth(player, clearKeys, authorization, cleanUrl)
   const fail = (raw: any) => {
     if (!isCurrent()) return
@@ -1438,7 +1442,13 @@ async function attachShaka(
     telemetry?.emit("engine-error", detail)
     onGiveUp(detail)
   }
-  player.addEventListener("error", (event: any) => fail(event?.detail))
+  player.addEventListener("error", (event: any) => {
+    if (mime && event.detail?.severity === shaka.util.Error.Severity.RECOVERABLE) {
+      telemetry?.emit("recover", describeShakaError(event.detail))
+      return
+    }
+    fail(event?.detail)
+  })
   if (telemetry) {
     player.addEventListener("adaptation", () => emitShakaVariant(player, isCurrent, telemetry))
     player.addEventListener("variantchanged", () => emitShakaVariant(player, isCurrent, telemetry))
@@ -1449,12 +1459,12 @@ async function attachShaka(
       try { player.destroy() } catch {}
       return
     }
-    await player.load(cleanUrl)
+    await player.load(cleanUrl, null, mime)
     if (!isCurrent()) {
       try { player.destroy() } catch {}
       return
     }
-    active.set(handle)
+    if (!mime) active.set(handle)
     const track = player.getVariantTracks?.().find((variant: any) => variant.active)
     if (track?.videoCodec) codecState.videoCodec = String(track.videoCodec)
     if (track?.audioCodec) codecState.audioCodec = String(track.audioCodec)
@@ -2188,6 +2198,8 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   let pendingPreferNativeHls = false
   let pendingDrm: DrmOptions | null = null
   let pendingIsLive = true
+  const homeLiveUi = homeHosted() && !!options.liveui
+  let liveFallback: object | null = null
   let pendingDurationSeconds: number | undefined
   let pendingTimelineOffsetSeconds: number | undefined
   let pendingAudioSource: AudioTrackSource | null = null
@@ -2254,10 +2266,34 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
     })
   }
 
-  // hls.js attach, shared by the m3u8 customType and the .ts -> HLS recovery
-  // path below (some providers' .ts URLs redirect to / serve an HLS playlist,
-  // which mpegts.js can't demux).
+  // Keep the channel and its grant across an engine failure. A second failure
+  // goes to the live page's retry policy exactly once for this attempt.
+  function tryLiveFallback(video: HTMLVideoElement, url: string) {
+    if (!homeLiveUi || !pendingIsLive || pendingSrc !== url) return false
+    if (liveFallback) return true
+    const attempt = liveFallback = {}
+    let finished = false
+    const current = () => !finished && liveFallback === attempt && pendingSrc === url
+    const failed = () => {
+      if (!current()) return
+      finished = true
+      video.dispatchEvent(new Event("lf-live-failure"))
+    }
+    destroyArtEngines()
+    audioControl.setSource(null)
+    hlsSubtitleControl.setSource(null)
+    telemetry.emit("engine-switch", "hls.js -> shaka")
+    void attachShaka(video, url, null, codecState,
+      { get: () => activeShaka, set: handle => { activeShaka = handle } },
+      failed, current, telemetry, "application/x-mpegURL").then(() => {
+      if (current() && activeShaka) audioControl.setSource(createShakaAudioSource((activeShaka as any).player))
+    }).catch(failed)
+    return true
+  }
+
+  // Shared by explicit HLS and .ts URLs discovered to serve an HLS playlist.
   function loadHlsIntoVideo(video: HTMLVideoElement, url: string) {
+    if (pendingSrc !== url) return
     destroyMpegts()
     if (activeShaka) {
       try { activeShaka.destroy() } catch {}
@@ -2271,6 +2307,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
       { get: () => activeHls, set: (handle) => { activeHls = handle } },
       () => {
         if (pendingSrc !== url) return
+        if (tryLiveFallback(video, url)) return
         audioControl.setSource(pendingAudioSource)
         try { video.dispatchEvent(new Event("error")) } catch {}
       },
@@ -2330,7 +2367,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
         loadHlsIntoVideo(video, url)
       },
       mpd(video, url) {
-        loadDashIntoVideo(video, url, pendingDrm)
+        if (pendingSrc === url) loadDashIntoVideo(video, url, pendingDrm)
       },
       async ts(video, url) {
         if (activeHls) {
@@ -2386,6 +2423,17 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   }
   if (art.isReady) applyPreload()
   else art.on("ready", applyPreload)
+
+  if (homeLiveUi) {
+    // Live TV already owns the retry budget. Artplayer's independent timer
+    // otherwise reloads the old source while its engine is recovering.
+    art.off("video:error")
+    art.video.addEventListener("error", () => {
+      if (!pendingSrc || liveFallback) return
+      if (activeHls && tryLiveFallback(art.video, pendingSrc)) return
+      art.video.dispatchEvent(new Event("lf-live-failure"))
+    })
+  }
 
   const registrar = createNativeTrackRegistrar(() => art.video ?? null)
   const subtitleManager = createSubtitleManager({
@@ -2504,6 +2552,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
       src = homeMediaUrl(src, { "user-agent": getUserAgent() || DEFAULT_BROWSER_UA })
       conversion?.reset()
       initialFile = homeFile
+      liveFallback = null
       pendingSrc = src
       pendingPreferNativeHls = !!preferNativeHls
       pendingDrm = drm ?? null
@@ -2607,6 +2656,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
     },
     reset() {
       if (restoreMetadata) art.video.removeEventListener('loadedmetadata',restoreMetadata)
+      liveFallback = null
       restoreOriginal = undefined; conversion?.reset(); initialFile = undefined
       homeControls?.reset()
       pendingSrc = null
@@ -2619,6 +2669,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
       art.url = ""
     },
     dispose() {
+      liveFallback = null
       pendingSrc = null
       pendingAudioSource = null
       pendingUsesCallerSuppliedTracks = false
@@ -2638,13 +2689,13 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
       return value
     },
     on(event, fn) {
-      art.video?.addEventListener(event, fn as EventListener)
+      art.video?.addEventListener(homeLiveUi && event === "error" ? "lf-live-failure" : event, fn as EventListener)
     },
     off(event, fn) {
-      art.video?.removeEventListener(event, fn as EventListener)
+      art.video?.removeEventListener(homeLiveUi && event === "error" ? "lf-live-failure" : event, fn as EventListener)
     },
     one(event, fn) {
-      art.video?.addEventListener(event, fn as EventListener, { once: true })
+      art.video?.addEventListener(homeLiveUi && event === "error" ? "lf-live-failure" : event, fn as EventListener, { once: true })
     },
     el() {
       return container

@@ -62,10 +62,27 @@ export class MediaTickets {
       res.writeHead(403); res.end(); return
     }
     grant.expires = Date.now() + 4 * 3600000
-    const { headers } = mediaRequest(mediaPath(raw,grant.context))
+    let target = raw
+    // Low-latency HLS players request a particular update to a playlist.
+    // Keep the stored provider URL, including its signed query, intact.
+    if (req.url.includes('?') && /\.m3u8(?:[?#]|$)/i.test(raw)) {
+      const request = new URL(req.url, 'http://home').searchParams
+      const directives = new URLSearchParams()
+      for (const key of ['_HLS_msn', '_HLS_part', '_HLS_skip']) {
+        const value = request.get(key)
+        if (value && (key === '_HLS_skip' ? /^(YES|v2)$/ : /^\d{1,20}$/).test(value)) directives.set(key,value)
+      }
+      if (directives.size) {
+        const url = new URL(raw)
+        const parts = url.search.slice(1).split('&').filter(item => item && !directives.has(item.split('=')[0]))
+        url.search = parts.concat(directives.toString()).join('&')
+        target = url.href
+      }
+    }
+    const { headers } = mediaRequest(mediaPath(target,grant.context))
     // A playlist has to be rewritten in full. Segments and progressive video
     // keep the native player's byte ranges for seeking.
     if (req.headers.range && !/\.m3u8(?:[?#]|$)/i.test(raw)) headers.range = req.headers.range
-    await relay(req,res,raw,{ method:req.method, headers },true,blocked,grant.context,child => this.address(grant,child), audio === null ? undefined : response => audioFilter(grant.layout, audio, response))
+    await relay(req,res,target,{ method:req.method, headers },true,blocked,grant.context,child => this.address(grant,child), audio === null ? undefined : response => audioFilter(grant.layout, audio, response))
   }
 }

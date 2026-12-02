@@ -195,8 +195,10 @@ test('manifest relay preserves nested HLS and DASH segment addressing', () => {
 test('native playback can fetch only issued HLS children and loses access on revoke or release', async context => {
   const address = localAddresses()[0]
   if (!address) return context.skip('Needs a LAN fixture provider')
+  let playlistRequest
   const provider = http.createServer((req,res) => {
-    if (req.url === '/main.m3u8') {
+    if (req.url.startsWith('/main.m3u8')) {
+      playlistRequest = req.url
       assert.equal(req.headers.range,undefined)
       res.setHeader('Content-Type','application/vnd.apple.mpegurl')
       res.end('#EXTM3U\n#EXTINF:2,\nclip.ts\n')
@@ -209,7 +211,7 @@ test('native playback can fetch only issued HLS children and loses access on rev
   const owner = home.store.pair(home.store.code,'TV','a')
   const other = home.store.pair(home.store.code,'Phone','b')
   const post = (data,token) => fetch(base+'/_home/media-ticket',{method:'POST',headers:{'X-Lanternfin-Home':'1','Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(data)})
-  const data = {path:mediaPath(`http://${address}:${provider.address().port}/main.m3u8`)}
+  const data = {path:mediaPath(`http://${address}:${provider.address().port}/main.m3u8?token=a%20b~`)}
   try {
     assert.equal((await post(data)).status,401)
     const grant = await (await post(data,owner.token)).json()
@@ -222,6 +224,9 @@ test('native playback can fetch only issued HLS children and loses access on rev
     }
     assert.equal((await fetch(base + grant.url.replace('.m3u8','.a3.mp4'))).status, 403)
     const manifest = await (await fetch(base+grant.url,{headers:{Range:'bytes=0-'}})).text()
+    assert.equal(playlistRequest,'/main.m3u8?token=a%20b~')
+    await fetch(base + grant.url + '?_HLS_msn=302&_HLS_part=2&_HLS_skip=v2&token=other')
+    assert.equal(playlistRequest,'/main.m3u8?token=a%20b~&_HLS_msn=302&_HLS_part=2&_HLS_skip=v2')
     assert.match(manifest, /#EXTM3U/)
     const child = manifest.trim().split('\n').at(-1)
     assert.match(child,/^\/_home\/play\//)

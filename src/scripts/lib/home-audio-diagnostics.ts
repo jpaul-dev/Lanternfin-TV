@@ -13,6 +13,7 @@ type Row = [string, string]
 export function audioDiagnostics(video: CaptureVideo, player: HomePlayback, changed: () => void) {
   let history: string[] = [], sample = '', sound = '', stopSample: (() => void) | undefined, stopTone: (() => void) | undefined
   let epoch = 0
+  let lastFailure = ''
   function record(event: string) {
     history.push(Math.floor(video.currentTime || 0) + 's  ' + event)
     history = history.slice(-8)
@@ -21,8 +22,12 @@ export function audioDiagnostics(video: CaptureVideo, player: HomePlayback, chan
   for (const name of mediaEvents) video.addEventListener(name, note)
   const unsubscribe = player.events(event => {
     const shaka = /^shaka:(drm|codec|network):([0-9]{3,5})\b/.exec(event.detail)
-    const hls = /^(?:(?:network|media): )?(bufferStalledError|bufferAppendError|fragParsingError|audioTrackLoadError|audioTrackLoadTimeOut|fragLoadTimeOut|fragLoadError|manifestParsingError|levelLoadError)$/.exec(event.detail)
-    const detail = shaka ? shaka[1] + ' ' + shaka[2] : hls?.[1]
+    // Record structured engine codes only. Free-form media errors can contain
+    // a full provider URL, including the viewer's credentials.
+    const hls = /^(?:(?:network|media): )?((?:buffer|frag|audioTrack|manifest|level|key|mux|demux|playlist|subtitleTrack|sourceBuffer|attachMedia)[a-zA-Z]{0,32}(?:Error|TimeOut|OnStall)|internalException|mediaSourceRequiresReset|unknown)$/.exec(event.detail)
+    const detail = shaka ? shaka[1] + ' ' + shaka[2] : event.detail === 'hls.js -> shaka' ? 'HLS to Shaka' : hls?.[1]
+    if (event.kind === 'fatal' && hls) lastFailure = 'HLS · ' + hls[1]
+    if (event.kind === 'engine-error' && shaka) lastFailure = 'Shaka · ' + detail
     record(detail ? event.kind + ' · ' + detail : event.kind)
   })
   function stop() { epoch++; stopSample?.(); stopTone?.() }
@@ -116,6 +121,7 @@ export function audioDiagnostics(video: CaptureVideo, player: HomePlayback, chan
       ['Dropped frames', stats?.droppedFrames == null ? noValue : stats.droppedFrames + ' / ' + (stats.totalFrames ?? 'unknown')],
       ['Media error', errors[video.error?.code || 0] ?? 'Unknown'],
     ]
+    if (lastFailure) results.push(['Last engine failure', lastFailure])
     if (file) {
       results.push(['File container', file.container || noValue], ['File audio tracks', String(file.audio.length)])
       file.audio.forEach((t,i) => results.push(['File track ' + (i+1), trackDetails(t) + (t.default ? ' · file default' : '')]))
@@ -129,7 +135,7 @@ export function audioDiagnostics(video: CaptureVideo, player: HomePlayback, chan
     return results
   }
   return { rows, finding, measure, testTone, stop, sampling: () => !!stopSample, sounding: () => !!stopTone,
-    reset() { stop(); history = []; sample = ''; sound = '' },
+    reset() { stop(); history = []; lastFailure = ''; sample = ''; sound = '' },
     dispose() { stop(); unsubscribe(); for (const name of mediaEvents) video.removeEventListener(name, note) },
   }
 }
