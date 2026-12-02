@@ -67,13 +67,22 @@ function trouble() {
 function render() {
   const focusedCheck = document.activeElement?.dataset?.check
   const list = steps(), index = Math.max(0, list.findIndex(([id]) => id === state.page))
-  if (!list.some(([id]) => id === state.page)) state.page = 'choose'
+  if (state.page !== 'home' && !list.some(([id]) => id === state.page)) state.page = 'choose'
   $('steps').innerHTML = list.map(([id, label], i) => `<button class="step-link ${id === state.page ? 'active' : ''} ${i < index ? 'complete' : ''}" data-go="${id}" ${busy ? 'disabled' : ''} ${id === state.page ? 'aria-current="step"' : ''}><span class="step-number">${i + 1}</span><span class="step-title">${label}</span></button>`).join('')
   $('breadcrumb').textContent = state.page === 'choose' ? 'Let’s get you watching' : `${state.brand === 'lg' ? 'LG webOS' : 'Samsung Tizen'}  /  ${list[index][1]}`
   $('help-link').href = docs[state.brand]
+  $('home-guide').disabled = busy
   $('quit').disabled = busy
   const content = $('content')
-  if (state.page === 'choose') {
+  if (state.page === 'home') {
+    $('breadcrumb').textContent = 'Household setup'
+    content.innerHTML = heading('LANTERNFIN HOME', 'Connect your household.', 'This computer hosts your library and keeps watch progress in sync. Keep it awake while using Home.') +
+      instruction(1, 'Prepare this computer', 'Install Node.js 24 and pnpm. In the project folder, run <code>pnpm install --frozen-lockfile</code> once.') +
+      instruction(2, 'Sign in on your phone', 'Create a sign-in link and open it on your phone. It works for ten minutes. Add an Xtream account or an M3U playlist to your household library.') +
+      '<div class="actions"><button class="primary" data-home="start">Start Home and get sign-in link</button><button class="secondary" data-home="status">Check status</button></div><div id="home-result" role="status" aria-live="polite"></div>' +
+      instruction(3, 'Connect a TV', 'On the signed-in phone, open Settings → Manage home connection → Get TV pairing code. On the TV, choose Pair with Lanternfin Home and enter the address and code. Both devices need access to your home network for local setup.') +
+      goButton('choose', 'Install the LG or Samsung app')
+  } else if (state.page === 'choose') {
     content.innerHTML = heading('FROM YOUR COMPUTER TO YOUR COUCH', 'A new home for<br><em>your favorite streams.</em>', 'Let’s get Lanternfin running on your TV. Pick your screen and we’ll guide you through the rest—no commands to memorize.') +
       `<div class="brand-cards">${['lg', 'samsung'].map(brand => `<button class="tv-card" data-brand="${brand}">${tvArt(brand)}<div class="card-copy"><div class="card-title"><h2>${brand === 'lg' ? 'LG TV' : 'Samsung TV'}</h2><span class="arrow" aria-hidden="true">↗</span></div><p>${brand === 'lg' ? 'Pair your webOS TV, install the app,<br>and make yourself at home.' : 'Connect your Tizen TV, sign your app,<br>and bring it to the big screen.'}</p><span class="tag">${brand === 'lg' ? 'Developer Mode app · TV pairing code' : 'Tizen Studio · Samsung certificate'}</span></div></button>`).join('')}</div><div class="bottom-note"><span class="note-mark" aria-hidden="true">i</span><span>Targets LG 2021+ (webOS 6, including C1) and Samsung 2022+ TVs. Hardware validation is ongoing. Keep your TV and this computer on the same home network.<br>This guide runs locally. Your LG and Samsung account sign-ins stay in their official tools.</span></div>`
   } else if (state.page === 'tools') {
@@ -175,6 +184,28 @@ document.addEventListener('click', async event => {
   if (!target || target.disabled) return
   if (target.classList.contains('brand')) { event.preventDefault(); if (!busy) navigate('choose') }
   else if (target.dataset.brand) { state.brand = target.dataset.brand; state.ip = ''; state.checks = {}; navigate('tools') }
+  else if (target.dataset.home) {
+    const result = $('home-result')
+    const buttons = [...document.querySelectorAll('[data-home]')]
+    buttons.forEach(button => button.disabled = true)
+    result.textContent = target.dataset.home === 'status' ? 'Checking Home…' : 'Preparing Home. A first build can take a few minutes…'
+    try {
+      const data = await api('home', { action: target.dataset.home })
+      result.textContent = data.running ? 'Home is running at ' + data.address : 'Home is stopped.'
+      if (data.link) {
+        const open = document.createElement('a')
+        open.className = 'secondary'; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.href = data.link; open.textContent = 'Open Home'
+        const copy = document.createElement('button')
+        copy.className = 'secondary'; copy.textContent = 'Copy sign-in link'
+        copy.onclick = async () => {
+          try { await navigator.clipboard.writeText(data.link); copy.textContent = 'Copied' }
+          catch { result.append(document.createTextNode(data.link)); copy.disabled = true }
+        }
+        result.append(document.createElement('br'), open, copy)
+      }
+    } catch (error) { result.textContent = error.message }
+    finally { buttons.forEach(button => button.disabled = false) }
+  }
   else if (target.dataset.go) navigate(target.dataset.go)
   else if (target.dataset.action) await runAction(target.dataset.action)
   else if (target.hasAttribute('data-refresh')) await refresh()

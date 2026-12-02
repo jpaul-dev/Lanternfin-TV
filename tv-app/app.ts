@@ -3,8 +3,6 @@ import { syncTVHomeSources } from "./home-sync"
 import { homeCompatibilityPlayer } from './home-player'
 import './compatibility'
 import './app.css'
-import { openPhonePairing } from '../src/shared/pairing/tv-dialog'
-declare const __TV_PAIRING_ORIGIN__: string
 import { backupUI } from './backup-ui'
 import { resetAppData } from './reset'
 import { resetUI } from './reset-ui'
@@ -397,25 +395,7 @@ async function connectSource(event: Event) {
   finally { if (loading === controller) { loading = undefined; setBusy(false); if (screen === 'setup') button('connect').focus() } }
 }
 $('source-form').addEventListener('submit', event => { void connectSource(event) })
-$('phone-setup').onclick = () => {
-  if (loading) return
-  openPhonePairing({
-    origin: typeof __TV_PAIRING_ORIGIN__ === 'string' ? __TV_PAIRING_ORIGIN__ : '',
-    deviceName: __TV_TARGET__ === 'webos' ? 'Lanternfin LG TV' : __TV_TARGET__ === 'tizen' ? 'Lanternfin Samsung TV' : 'Lanternfin TV demo',
-    async onAccount(account, signal) {
-      if (signal.aborted) throw new Error('Phone setup cancelled.')
-      editingSource = undefined
-      select('source-kind').value = account.kind === 'xtream' ? 'xtream' : 'playlist'
-      input('source-name').value = account.name; input('source-url').value = account.url
-      input('username').value = account.username; input('password').value = account.password
-      input('guide-url').value = account.epgUrl; select('guide-offset').value = '0'; select('profile-accent').value = ''
-      input('remember').checked = true; input('keep-library').checked = false; sourceKind()
-      const abort = () => cancelLoad(); signal.addEventListener('abort', abort, { once: true })
-      try { if (!await connectSource(new Event('submit', { cancelable: true }))) throw new Error($('notice').textContent || 'The account could not be opened. Check your provider details.') }
-      finally { signal.removeEventListener('abort', abort) }
-    },
-  })
-}
+$('phone-setup').onclick = openHomeSettings
 $('cancel-load').onclick = () => { cancelLoad(); notice('Loading cancelled.'); button('connect').focus() }
 select('source-kind').onchange = () => { input('keep-library').checked = false; sourceKind() }
 input('remember').onchange = async () => {

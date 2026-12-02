@@ -3,11 +3,14 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createSetupService, ACTIONS } from './core.mjs'
 
+import { promisify } from 'node:util'
+const exec = promisify(execFile)
 const here = dirname(fileURLToPath(import.meta.url))
 export function createSetupServer({ root = resolve(here, '..'), service = createSetupService({ root }), token = randomBytes(32).toString('hex'), idleMs = 60 * 60 * 1000 } = {}) {
+  let homeBusy = false
   let origin = '', job = null, controller = null, lastSeen = Date.now()
   const security = {
     'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
@@ -34,6 +37,21 @@ export function createSetupServer({ root = resolve(here, '..'), service = create
       if (path.startsWith('/api/')) {
         if (!authenticated(request)) { json(response, 401, { error: 'This setup session has expired. Reopen TV Setup from its launcher.' }); return }
         lastSeen = Date.now()
+        if (path === '/api/home' && request.method === 'POST') {
+          const { action } = await body(request)
+          if (!['status', 'start', 'code'].includes(action)) return json(response, 400, { error: 'Unknown Home action.' })
+          if (homeBusy) return json(response, 409, { error: 'Home setup is already running.' })
+          if (Number(process.versions.node.split('.')[0]) < 24) return json(response, 400, { error: 'Install Node.js 24 or later to run Home.' })
+          homeBusy = true
+          try {
+            const { stdout } = await exec(process.execPath, [resolve(root, 'home-server/cli.mjs'), action, '--no-open', '--setup-json'], {
+              cwd: root, windowsHide: true, timeout: 300000, maxBuffer: 4 * 1024 * 1024,
+            })
+            return json(response, 200, JSON.parse(stdout.trim().split(/\r?\n/).pop()))
+          } catch {
+            return json(response, 400, { error: 'Home could not complete this step. Check Node.js 24, pnpm and the project dependencies. Run start.bat or ./start.sh for the detailed startup message.' })
+          } finally { homeBusy = false }
+        }
         if (path === '/api/status' && request.method === 'POST') {
           const data = await body(request); json(response, 200, await service.status(data.sdkRoot || '')); return
         }

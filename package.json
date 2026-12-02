@@ -5,7 +5,6 @@
   "license": "GPL-3.0-or-later",
   "packageManager": "pnpm@10.31.0",
   "scripts": {
-    "pairing:build": "node scripts/build-phone-pairing.mjs",
     "tv:setup": "node tv-setup/server.mjs --open",
     "tv:check": "tsc -p tv-app/tsconfig.json",
     "tv:preview": "node scripts/preview-tv.mjs",
@@ -34,6 +33,7 @@
     "home:stop": "node home-server/cli.mjs stop",
     "home:status": "node home-server/cli.mjs status",
     "home:build": "astro build --outDir dist/home",
+    "metadata:start": "node scripts/build-metadata.mjs && node dist/metadata/relay.mjs",
     "home:test": "node --test home-server/*.test.mjs",
     "home:media:install": "node home-server/install-media-tools.mjs"
   },

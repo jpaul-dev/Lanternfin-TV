@@ -116,6 +116,18 @@ async function checkHousehold() {
   await a.getByRole('button', { name: 'Manage home connection' }).click()
   await a.getByRole('dialog').waitFor()
   assert.match(await a.getByRole('dialog').innerText(), /Connected|Synced/)
+  await a.getByRole('button', { name: 'Get TV pairing code' }).click()
+  const result = a.locator('[data-tv-result]')
+  await result.getByText(/Valid for one device/).waitFor()
+  const code = (await result.innerText()).match(/\b\d{3} \d{3} \d{3}\b/)[0]
+  const redeem = () => fetch(base + '/_home/pair', { method: 'POST',
+    headers: { 'X-Lanternfin-Home': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, native: true, name: 'Fixture TV' }) })
+  const tv = await redeem()
+  assert.equal(tv.status, 200)
+  const tvState = await fetch(base + '/_home/state', { headers: { Authorization: 'Bearer ' + (await tv.json()).token } })
+  assert.ok((await tvState.json()).rows.some(row => row.key === progressRow))
+  assert.equal((await redeem()).status, 401)
   await a.getByRole('button', { name: 'Done', exact: true }).click()
   await b.goto(base + '/movies/')
   await b.getByText('Home sync test movie', { exact: true }).first().waitFor()

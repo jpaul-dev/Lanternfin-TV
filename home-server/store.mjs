@@ -23,6 +23,7 @@ export class HomeStore {
       this.db.exec('ALTER TABLE devices ADD COLUMN public_origin TEXT')
     this.renewCode()
     this.attempts = new Map()
+    this.tvCodes = new Map()
   }
   renewCode() {
     this.code = String(randomInt(10000000, 100000000))
@@ -37,15 +38,28 @@ export class HomeStore {
       throw Object.assign(new Error('This sign-in link is invalid or expired. Ask for a fresh link or enter the current pairing code.'), { status: 401 })
     return this.addDevice(name)
   }
+  issueTVCode(deviceId) {
+    const now = Date.now()
+    for (const [hash, item] of this.tvCodes) if (item.expires <= now || item.owner === deviceId) this.tvCodes.delete(hash)
+    let code
+    do { code = String(randomInt(100000000, 1000000000)) } while (this.tvCodes.has(digest(code)))
+    const expires = now + 5 * 60000
+    this.tvCodes.set(digest(code), { owner: deviceId, expires })
+    return { code, expires }
+  }
   pair(code, name, address) {
     const now = Date.now(), attempt = this.attempts.get(address)
     if (attempt && attempt.until > now && attempt.count >= 5) throw Object.assign(new Error('Too many attempts. Try again in a minute.'), { status: 429 })
-    if (typeof code !== 'string' || digest(code.replace(/\s/g, '')) !== digest(this.code) || now > this.codeExpires) {
+    const hash = typeof code === 'string' ? digest(code.replace(/\s/g, '')) : ''
+    const tv = this.tvCodes.get(hash)
+    const approved = tv && tv.expires > now && this.db.prepare('SELECT 1 FROM devices WHERE id=?').get(tv.owner)
+    if (!approved && (hash !== digest(this.code) || now >= this.codeExpires)) {
       if (this.attempts.size > 1000) this.attempts.clear()
       this.attempts.set(address, { count: attempt?.until > now ? attempt.count + 1 : 1, until: now + 60000 })
-      throw Object.assign(new Error('Code incorrect or expired. Run start again to show a new code.'), { status: 401 })
+      throw Object.assign(new Error('Code incorrect or expired. Get a new code on your paired phone or Home computer.'), { status: 401 })
     }
     const session = this.addDevice(name)
+    if (approved) this.tvCodes.delete(hash)
     this.attempts.delete(address)
     return session
   }

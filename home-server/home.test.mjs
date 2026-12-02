@@ -13,6 +13,25 @@ const source = { type: 'xtream', title: 'Fixture library', serverUrl: 'https://p
 const sourceId = sourceKey(source), sourceRow = `source/${sourceId}`, movieRow = `progress/${sourceId}/vod/42`
 const progress = position => ({ position, duration: 1800, completed: false, name: 'Fixture movie' })
 const op = (key, value, base, id) => ({ key, value, base, op: id.padEnd(12, '_') })
+test('TV codes expire, are replaced per issuing device and require an enrolled issuer', t => {
+  const store = new HomeStore(':memory:')
+  t.after(() => store.close())
+  const initial = store.code, invite = store.invite
+  const phone = store.pair(initial, 'phone', 'p')
+  const other = store.pair(initial, 'tablet', 'q')
+  const first = store.issueTVCode(phone.id), next = store.issueTVCode(phone.id)
+  const independent = store.issueTVCode(other.id)
+  assert.throws(() => store.pair(first.code, 'TV', 'a'))
+  assert.ok(store.pair(next.code, 'TV', 'a').token)
+  assert.throws(() => store.pair(next.code, 'TV', 'a'))
+  store.revoke(other.id)
+  assert.throws(() => store.pair(independent.code, 'TV', 'b'))
+  const expiring = store.issueTVCode(phone.id)
+  t.mock.method(Date, 'now', () => expiring.expires)
+  assert.throws(() => store.pair(expiring.code, 'TV', 'c'))
+  assert.equal(store.code, initial)
+  assert.equal(store.invite, invite)
+})
 test('two devices merge different titles, stale offline updates lose, replay is idempotent, and deletion survives reconnect', () => {
   const store = new HomeStore(':memory:')
   try {
@@ -99,6 +118,15 @@ test('public tunnel returns empty 404s until a complete current invite enrolls t
     assert.equal(session.status,204)
     assert.match(session.cookie,/^__Host-lf_home=.*; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=34560000$/)
     const signed = {Cookie:session.cookie.split(';')[0]}
+    hidden(await request('/_home/tv-code','POST',{},{}))
+    const tvCode = await request('/_home/tv-code','POST',signed,{})
+    assert.equal(tvCode.status, 200)
+    const { code } = JSON.parse(tvCode.body)
+    assert.match(code, /^\d{9}$/)
+    hidden(await request('/_home/pair','POST',signed,{code,native:true}))
+    const paired = await fetch(base + '/_home/pair', { method:'POST', headers:{'X-Lanternfin-Home':'1'}, body:JSON.stringify({code,native:true}) })
+    assert.equal(paired.status,200)
+    app.store.revoke((await paired.json()).id)
     const original = JSON.parse((await request('/_home/media-ticket','POST',signed,{path:mediaPath('https://example.test/video.m3u8')})).body)
     hidden(await request(original.url.replace('/play/', '/screen/'), 'OPTIONS'))
     const screen = JSON.parse((await request('/_home/screen-ticket','POST',signed,{id:original.id})).body)

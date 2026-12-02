@@ -2,6 +2,24 @@
 
 Lanternfin Home runs the existing Lanternfin interface on a computer in your home. Paired browsers and updated Android, LG and Samsung apps share saved Xtream accounts, online M3U sources, and Xtream movie and episode progress. The computer must stay awake while you use the web app or sync. Installed apps retain their local accounts and playback when the computer is off.
 
+## Graphical setup
+
+Open **setup.bat** on Windows or run **sh setup.sh** on macOS or Linux after installing Node.js 24, pnpm and the project dependencies. Choose **Set up Lanternfin Home**. The wizard runs on this computer, checks whether Home is running, and can start it and copy a sign-in link. Send the complete link privately to a household member. They can open it from a phone and add a source under Accounts. LG and Samsung developer installation is a separate walkthrough in the same window.
+
+To sign a TV in, open **Settings → Manage home connection → Get TV pairing code** on a signed-in phone or computer. On the TV sign-in screen, choose **Pair with Lanternfin Home**, enter the local address and nine digits, and choose **Connect this app**. Codes work once for five minutes. A new code from the same phone replaces its last TV code. The TV needs network access to the Home computer. A phone using your optional public portal can issue a code for a TV at home. Older builds with **Set up with your phone** can use the Home connection in Settings if available, or update the app.
+
+| Tool | Use |
+| --- | --- |
+| setup.bat / setup.sh | Guided household setup and TV installation |
+| start.bat / start.sh | Start Home and open the local portal |
+| code.bat / code.sh | Issue a fresh ten-minute browser invite and local pairing code |
+| admin.bat / admin.sh | Issue the owner a one-use profile administration code |
+| stop.bat / stop.sh | Stop Home and keep the library on disk |
+| pnpm home:media:install | Install the optional conversion tools for unsupported audio and captions |
+| pnpm metadata:start | Run the [optional TheTVDB relay](../proxy/README.md) with your own key |
+
+A fresh installation serves a pairing screen on the home network. The household database holds shared source credentials on the host computer. Enrolled devices can receive these credentials to play directly. Profile PINs protect profile access inside the household. Set up public access only if you intend to issue remote browser invites.
+
 ## Start and stop
 
 Install Node.js 24 and pnpm, then run `pnpm install` in the repository once. On Windows, double-click `start.bat`. On macOS or Linux, run `./start.sh` (or `sh start.sh`). The first start builds the web app. The launcher opens the local portal with a sign-in link and prints the link and an eight-digit code.

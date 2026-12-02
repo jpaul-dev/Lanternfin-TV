@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dataDir = resolve(process.env.LANTERNFIN_HOME_DATA || resolve(homedir(), '.lanternfin', 'home'))
+const setupJSON = process.argv.includes('--setup-json')
 const command = process.argv[2] || 'start'
 const delay = ms => new Promise(done => setTimeout(done, ms))
 async function running() { try { return JSON.parse(await readFile(resolve(dataDir, 'running.json'), 'utf8')) } catch { return null } }
@@ -33,7 +34,7 @@ try {
     for (let i = 0; i < 40; i++) { await delay(200); try { await control(state, 'status') } catch { console.log('Lanternfin Home stopped. Your saved library is kept.'); process.exit(0) } }
     throw new Error('The server is still shutting down. Run stop again to check; no unrelated processes were stopped.')
   }
-  if (command === 'status' && !live) { console.log('Lanternfin Home is stopped.'); process.exit(0) }
+  if (command === 'status' && !live) { console.log(setupJSON ? '{"running":false}' : 'Lanternfin Home is stopped.'); process.exit(0) }
   if (!live) {
     if (process.argv.includes('--rebuild') || !await stat(resolve(root, 'dist/home/index.html')).catch(() => null)) build()
     await mkdir(dataDir, { recursive: true, mode: 0o700 })
@@ -59,6 +60,12 @@ try {
   const suffix = info.port === 80 ? '' : `:${info.port}`
   const localHost = info.discovery === 'Ready' ? info.hostname : info.addresses[0] || 'localhost'
   const localOrigin = `http://${localHost}${suffix}`
+  if (setupJSON) {
+    console.log(JSON.stringify({ running: true, address: localOrigin,
+      link: info.invite ? info.publicLink || localOrigin + '/_home/join#' + info.invite : undefined,
+      expires: info.invite ? info.codeExpires : undefined }))
+    process.exit(0)
+  }
   console.log(`\nLanternfin Home\n  Address: ${localOrigin}/`)
   for (const ip of info.addresses) console.log(`  IP fallback: http://${ip}${suffix}/`)
   console.log(`  Discovery: ${info.discovery}\n  Library: ${dataDir}`)

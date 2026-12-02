@@ -2,7 +2,15 @@
 
 A standalone TV player for your own media sources. Open the app, add a playlist, and browse live TV, films and series with your remote. Casting is optional and off by default.
 
-**Status: 0.1.0-alpha.1.** Android TV is the first build target. LG webOS and Samsung Tizen are planned ports, not currently supported products. The working name has not undergone trademark clearance.
+**Community alpha.** Use the installed players independently or run Lanternfin Home to share accounts and watch progress. Android phone and TV builds, LG webOS and Samsung Tizen developer packages, and an iPhone/iPad development project are available.
+
+## Set up your household
+
+1. Install Node.js 24 and pnpm. Open a terminal in this repository and run `pnpm install --frozen-lockfile`.
+2. Open **setup.bat** on Windows or run **sh setup.sh** on macOS or Linux. Choose **Set up Lanternfin Home** and generate a sign-in link. The same wizard can install the LG or Samsung TV app.
+3. Open the entire link on your phone and add a playlist or Xtream account. In **Settings → Manage home connection**, get a TV pairing code. On the installed TV app choose **Pair with Lanternfin Home** and enter the displayed local address and code.
+
+Each household runs its own server. Keep it awake for browser playback and syncing. Public hosting is optional. For launcher commands, profile management, private storage, audio tools and remote access, read the [Home guide](home-server/README.md). For Apple setup and standalone playback, see the [iPhone and iPad guide](apple/README.md).
 
 ## Origin and license
 
@@ -14,7 +22,7 @@ Independent fork of [Extreme InfiniTV](https://github.com/infinitel8p/Extreme-In
 
 The Android identity is `io.github.jpauldev.lanternfin`, separate from the original app. The inherited update signing key is removed. There are no inherited store publishing workflows. No upstream metadata relay is contacted by default.
 
-The first web, ARM64, and ARMv7 builds passed; local signed alpha packages have been verified. See [build results and limitations](docs/BUILD_STATUS.md). A physical TV has not yet been tested.
+The first web, ARM64, and ARMv7 builds passed; local signed alpha packages have been verified. See [build results and limitations](docs/BUILD_STATUS.md). Development builds have been exercised on a Sony A80J and an LG C1.
 
 ## Review and roadmap
 
@@ -24,4 +32,4 @@ Do not treat an alpha build as proof of device compatibility or security. Use te
 
 ## Local development
 
-Use Node 22 and pnpm 10.31.0. Run `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm test`, and `pnpm build`. The native Android toolchain is documented separately.
+Use Node.js 24 and pnpm 10.31.0. Run `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm test`, and `pnpm build`. The native Android toolchain is documented separately.

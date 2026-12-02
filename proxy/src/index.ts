@@ -1,4 +1,4 @@
-// Serves normalized TheTVDB records from Cache API -> R2 -> upstream.
+// Serves normalized TheTVDB records from a local cache and the upstream API.
 import { TVDB_CONTRACT_VERSION, isTvdbKind, type TvdbEnvelope, type TvdbKind } from "@/scripts/lib/tvdb-contract"
 import {
   cacheUrlFor,
@@ -39,7 +39,7 @@ const TTL_SEASON_CONTINUING = DAY_SECONDS
 const TTL_NEGATIVE = DAY_SECONDS
 const TTL_TRENDING = DAY_SECONDS
 const MAX_REMOTE_ID_CANDIDATES = 3
-// Edge entries outlive their logical ttl so a stale copy is still there to serve
+// Cached entries outlive their logical ttl so a stale copy is still there to serve
 // while the refresh runs behind it.
 const STALE_GRACE_SECONDS = 7 * DAY_SECONDS
 
@@ -66,7 +66,7 @@ function requestCacheUrl(request: Route): string {
   return cacheUrlFor(request)
 }
 
-// Per-isolate, so simultaneous misses for one key make a single upstream call.
+// Per-process, so simultaneous misses for one key make a single upstream call.
 const inflight = new Map<string, Promise<CachedPayload>>()
 
 const CORS_HEADERS = {
@@ -96,31 +96,22 @@ function jsonResponse(payload: CachedPayload, nowSeconds: number): Response {
   })
 }
 
-async function readCache(request: Route, env: TvdbEnv): Promise<CachedPayload | null> {
-  const cacheUrl = requestCacheUrl(request)
-  const edgeHit = await caches.default.match(cacheUrl)
-  if (edgeHit) return (await edgeHit.json()) as CachedPayload
-  if (!env.TVDB_CACHE) return null
-  const object = await env.TVDB_CACHE.get(new URL(cacheUrl).pathname.slice(1))
-  return object ? ((await object.json()) as CachedPayload) : null
+// The household relay has a bounded process-local cache. Restarting clears it.
+const records = new Map<string, CachedPayload>()
+function readCache(request: Route, now: number): CachedPayload | undefined {
+  const key = requestCacheUrl(request)
+  const record = records.get(key)
+  if (!record) return
+  records.delete(key)
+  if (now - record.storedAt > record.ttl + STALE_GRACE_SECONDS) return
+  records.set(key, record)
+  return record
 }
-
-async function writeCache(request: Route, env: TvdbEnv, payload: CachedPayload): Promise<void> {
-  const cacheUrl = requestCacheUrl(request)
-  const body = JSON.stringify(payload)
-  await caches.default.put(
-    cacheUrl,
-    new Response(body, {
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": `max-age=${payload.ttl + STALE_GRACE_SECONDS}`,
-      },
-    })
-  )
-  if (!env.TVDB_CACHE) return
-  await env.TVDB_CACHE.put(new URL(cacheUrl).pathname.slice(1), body, {
-    httpMetadata: { contentType: "application/json" },
-  })
+function writeCache(request: Route, record: CachedPayload) {
+  const key = requestCacheUrl(request)
+  records.delete(key)
+  records.set(key, record)
+  if (records.size > 512) records.delete(records.keys().next().value!)
 }
 
 async function buildTitle(request: TvdbRequest, env: TvdbEnv): Promise<CachedPayload> {
@@ -241,7 +232,7 @@ function parse(url: URL): Route | null {
 }
 
 export default {
-  async fetch(httpRequest: Request, env: TvdbEnv, ctx: ExecutionContext): Promise<Response> {
+  async fetch(httpRequest: Request, env: TvdbEnv, clientIp: string): Promise<Response> {
     const url = new URL(httpRequest.url)
     if (httpRequest.method === "OPTIONS") {
       return new Response(null, {
@@ -260,7 +251,6 @@ export default {
     if (!request) return plainResponse("bad request", 400)
 
     const nowMs = Date.now()
-    const clientIp = httpRequest.headers.get("cf-connecting-ip") || ""
     if (rateLimitExceeded(clientIp, nowMs)) {
       return plainResponse("too many requests", 429, {
         "Retry-After": String(retryAfterSeconds(clientIp, nowMs)),
@@ -269,20 +259,18 @@ export default {
 
     const now = Math.floor(nowMs / 1000)
     try {
-      const cached = await readCache(request, env)
+      const cached = readCache(request, now)
       if (cached) {
         const stale = now - cached.storedAt > cached.ttl
         if (stale) {
-          ctx.waitUntil(
-            build(request, env)
-              .then((fresh) => writeCache(request, env, fresh))
+          void build(request, env)
+              .then((fresh) => writeCache(request, fresh))
               .catch(() => {})
-          )
         }
         return jsonResponse(cached, now)
       }
       const fresh = await build(request, env)
-      ctx.waitUntil(writeCache(request, env, fresh).catch(() => {}))
+      writeCache(request, fresh)
       return jsonResponse(fresh, now)
     } catch (error) {
       const status = error instanceof TvdbUpstreamError ? 502 : 500
@@ -297,4 +285,4 @@ export default {
       })
     }
   },
-} satisfies ExportedHandler<TvdbEnv>
+}

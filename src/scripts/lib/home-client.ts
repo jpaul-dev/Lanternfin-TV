@@ -63,7 +63,7 @@ export async function homeRequest(path: string, data?: unknown, connection = hom
     const response = await transport(base + '/_home/' + path, { method: data === undefined ? 'GET' : 'POST', headers, body: data === undefined ? undefined : JSON.stringify(data), signal: controller.signal })
     const result = await response.json()
     if (response.status === 423 && homeHosted() && location.pathname.replace(/\/$/, '') !== '/viewers') location.replace('/viewers/')
-    if (!response.ok) throw new Error(response.status === 401 ? 'Pair this device again to reconnect.' : result.error || 'Home sync is unavailable.')
+    if (!response.ok) throw new Error(response.status === 401 && path !== 'pair' ? 'Pair this device again to reconnect.' : result.error || 'Home sync is unavailable.')
     return result
   } finally { clearTimeout(timeout) }
 }

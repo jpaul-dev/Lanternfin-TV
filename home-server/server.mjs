@@ -192,6 +192,9 @@ export async function startServer(options = {}) {
       }
       if (url.pathname === '/_home/sync' && req.method === 'POST') { const data = await body(req); checkViewer(); return json(res, store.sync(data.changes, data.since, viewer)) }
       if (url.pathname === '/_home/devices' && req.method === 'GET') return json(res, { devices: store.devices(), current: device.id })
+      if (url.pathname === '/_home/tv-code' && req.method === 'POST') {
+        return json(res, { ...store.issueTVCode(device.id), address: `http://${addresses[0] || hostname}:${port}` })
+      }
       if (url.pathname === '/_home/revoke' && req.method === 'POST') { store.revoke((await body(req)).id); return json(res, { ok: true }) }
       if (url.pathname === '/_home/logout' && req.method === 'POST') { store.revoke(device.id); res.setHeader('Set-Cookie', tunnel ? publicCookie('') : 'lf_home=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); return json(res, { ok: true }) }
       const compat = /^\/_home\/compat\/(capabilities|inspect|status|start|pause|stop)(?:\/([a-f0-9]{48}))?$/.exec(url.pathname)
