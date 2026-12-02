@@ -2,6 +2,7 @@ import XCTest
 
 final class Connections: XCTestCase {
     func testStandaloneAndHome() throws {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
         app.buttons["Open standalone player"].tap()

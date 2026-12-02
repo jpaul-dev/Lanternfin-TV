@@ -50,6 +50,14 @@ jobs:
             udid=$(xcrun simctl list devices available -j | RUNTIME="$sdk_runtime" FAMILY="$family" python3 -c "import json,os,sys; ds=json.load(sys.stdin)['devices']; print(next(d['udid'] for r in ds if r.endswith('.'+os.environ['RUNTIME']) for d in ds[r] if d['name'].startswith(os.environ['FAMILY'])))")
             xcrun simctl boot "$udid" || true
             xcrun simctl bootstatus "$udid" -b
-            xcodebuild -quiet -project Lanternfin.xcodeproj -scheme Lanternfin -destination "id=$udid" -parallel-testing-enabled NO -derivedDataPath Build/simulator -resultBundlePath "Build/$family.xcresult" test-without-building
+            xcodebuild -project Lanternfin.xcodeproj -scheme Lanternfin -destination "id=$udid" -parallel-testing-enabled NO -derivedDataPath Build/simulator -resultBundlePath "Build/$family.xcresult" test-without-building
             xcrun simctl shutdown "$udid"
           done
+      - name: Save simulator results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lanternfin-Apple-Test-Results
+          path: apple/Build/*.xcresult/
+          if-no-files-found: ignore
+          retention-days: 3
