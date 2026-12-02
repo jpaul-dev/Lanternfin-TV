@@ -10,6 +10,7 @@ import { HomeStore } from './store.mjs'
 import { mediaRequest, relay, serveMediaFile } from './relay.mjs'
 import { Compatibility } from './compatibility.mjs'
 import { MediaTickets } from './media-tickets.mjs'
+import { notFound, publicCookie, publicInvite } from './public-invite.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const projectRoot = resolve(here, '..')
@@ -40,13 +41,14 @@ async function body(req) {
 }
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.txt': 'text/plain' }
 export async function startServer(options = {}) {
-  const configuredOrigin = options.accessOrigin ?? process.env.LANTERNFIN_HOME_ACCESS_ORIGIN
+  const dataDir = options.dataDir || defaultData(), webRoot = options.webRoot || resolve(projectRoot, 'dist/home')
+  const configuredOrigin = options.accessOrigin ?? process.env.LANTERNFIN_HOME_ACCESS_ORIGIN ??
+    await readFile(resolve(dataDir, 'public-origin.txt'), 'utf8').then(value => value.trim()).catch(error => { if (error.code !== 'ENOENT') throw error })
   let accessOrigin
   if (configuredOrigin) {
     accessOrigin = new URL(configuredOrigin)
     if (accessOrigin.protocol !== 'https:' || accessOrigin.origin !== configuredOrigin) throw new Error('Use the exact HTTPS origin for LANTERNFIN_HOME_ACCESS_ORIGIN, with no path or trailing slash.')
   }
-  const dataDir = options.dataDir || defaultData(), webRoot = options.webRoot || resolve(projectRoot, 'dist/home')
   await mkdir(dataDir, { recursive: true, mode: 0o700 })
   const lockFile = resolve(dataDir, 'server.lock')
   let lock
@@ -97,14 +99,30 @@ export async function startServer(options = {}) {
       const localHost = ['localhost', '127.0.0.1', hostname, ...localAddresses()].includes(host.hostname) && Number(host.port || 80) === port
       const loopback = /^127\./.test(req.socket.remoteAddress.replace(/^::ffff:/, ''))
       const tunnel = accessOrigin && loopback && host.host === accessOrigin.host
+      // A connector configured to rewrite Host to localhost must never expose LAN pairing.
+      if (!tunnel && ['cf-ray','cf-connecting-ip','cf-visitor','x-forwarded-for','x-forwarded-proto','x-forwarded-host','forwarded'].some(h => h in req.headers)) return notFound(res)
       if (!localHost && !tunnel) return json(res, { error: 'Unknown home address.' }, 403)
       const origin = req.headers.origin
       const sameOrigin = !origin || origin === (tunnel ? accessOrigin.origin : host.origin)
+      const url = new URL(req.url, host)
+      const cookieName = tunnel ? '__Host-lf_home' : 'lf_home'
+      const cookie = sameOrigin ? new RegExp('(?:^|;\\s*)' + cookieName + '=([A-Za-z0-9_-]+)(?:;|$)').exec(req.headers.cookie || '')?.[1] : undefined
+      const token = tunnel ? cookie : /^Bearer ([A-Za-z0-9_-]+)$/.exec(req.headers.authorization || '')?.[1] || cookie
+      const device = store.authorize(token)
+      if (tunnel) {
+        res.setHeader('Strict-Transport-Security', 'max-age=31536000')
+        res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')
+        if (!sameOrigin || (req.method === 'POST' && origin !== accessOrigin.origin)) return notFound(res)
+        const authorized = device?.publicOrigin === accessOrigin.origin
+        if (url.pathname.startsWith('/_home/join/')) return await publicInvite(req, res, url.pathname, store, accessOrigin.origin, authorized)
+        if (!authorized || ['/_home/join','/_home/login.js','/_home/pair','/_home/control'].includes(url.pathname) ||
+            url.pathname.startsWith('/_home/compat/input/')) return notFound(res)
+      }
       const appOrigin = ['null', 'tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost', 'file://io.github.jpauldev.lanternfin-webos', 'file://io.github.jpauldev.lanternfin'].includes(origin)
       if (!sameOrigin && !appOrigin) return json(res, { error: 'Origin not allowed.' }, 403)
       if (appOrigin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Lanternfin-Home'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS') }
       if (req.method === 'OPTIONS') { res.writeHead(204); return res.end() }
-      const url = new URL(req.url, host)
       const blocked = ['127.0.0.1', ...localAddresses()].map(ip => `${ip}:${port}`)
       // The native audio process may omit cookies. This fixed test tone contains no household data.
       if (url.pathname === '/_home/audio-check.m4a' && ['GET','HEAD'].includes(req.method)) {
@@ -117,13 +135,14 @@ export async function startServer(options = {}) {
         if (!loopback || tunnel || !sameSecret(req.headers['x-home-control'], control)) return json(res, { error: 'Not authorized.' }, 401)
         const data = await body(req)
         if (data.action === 'stop') { json(res, { stopped: true }); setTimeout(() => void close(), 50); return }
-        if (data.action === 'code') { return json(res, { ...runtime(), control: undefined, code: store.renewCode(), invite: store.invite, codeExpires: store.codeExpires, accessOrigin: accessOrigin?.origin }) }
-        return json(res, { ...runtime(), control: undefined })
+        if (data.action === 'code') {
+          store.renewCode()
+          return json(res, { ...runtime(), control: undefined, code: store.code, invite: store.invite, codeExpires: store.codeExpires, accessOrigin: accessOrigin?.origin,
+            publicLink: accessOrigin && accessOrigin.origin + store.publicInvitePath + '#' + store.publicInvite })
+        }
+        return json(res, { ...runtime(), control: undefined, accessOrigin: accessOrigin?.origin })
       }
       if (req.method === 'POST' && req.headers['x-lanternfin-home'] !== '1') return json(res, { error: 'Missing application header.' }, 403)
-      const cookie = sameOrigin ? /(?:^|;\s*)lf_home=([A-Za-z0-9_-]+)/.exec(req.headers.cookie || '')?.[1] : undefined
-      const token = /^Bearer ([A-Za-z0-9_-]+)$/.exec(req.headers.authorization || '')?.[1] || cookie
-      const device = store.authorize(token)
       if ((url.pathname === '/_home/pair' || url.pathname === '/_home/join') && req.method === 'POST') {
         const link = url.pathname === '/_home/join'
         if (link && !sameOrigin) return json(res, { error: 'Open the sign-in link in your browser.' }, 403)
@@ -158,7 +177,7 @@ export async function startServer(options = {}) {
       if (url.pathname === '/_home/sync' && req.method === 'POST') { const data = await body(req); return json(res, store.sync(data.changes, data.since, viewer)) }
       if (url.pathname === '/_home/devices' && req.method === 'GET') return json(res, { devices: store.devices(), current: device.id })
       if (url.pathname === '/_home/revoke' && req.method === 'POST') { store.revoke((await body(req)).id); return json(res, { ok: true }) }
-      if (url.pathname === '/_home/logout' && req.method === 'POST') { store.revoke(device.id); res.setHeader('Set-Cookie', 'lf_home=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); return json(res, { ok: true }) }
+      if (url.pathname === '/_home/logout' && req.method === 'POST') { store.revoke(device.id); res.setHeader('Set-Cookie', tunnel ? publicCookie('') : 'lf_home=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'); return json(res, { ok: true }) }
       const compat = /^\/_home\/compat\/(capabilities|inspect|status|start|pause|stop)(?:\/([a-f0-9]{48}))?$/.exec(url.pathname)
       if (compat) {
         const get = ['capabilities', 'status'].includes(compat[1])
@@ -215,6 +234,7 @@ export async function startServer(options = {}) {
       if (req.method === 'HEAD') return res.end()
       if (file.endsWith('.html')) {
         const html = await readFile(file, 'utf8')
+        if (tunnel) res.setHeader('Set-Cookie', publicCookie(token))
         return res.end(html.replace('<head>', `<head><script>window.__LANTERNFIN_HOME__=true;window.__LANTERNFIN_HOME_ID__=${JSON.stringify(store.id)};</script>`))
       }
       createReadStream(file).on('error', () => res.destroy()).pipe(res)
@@ -227,9 +247,10 @@ export async function startServer(options = {}) {
   server.requestTimeout = 60000
   server.headersTimeout = 15000
   async function listen(port) { await new Promise((done, reject) => { server.once('error', reject); server.listen(port, '0.0.0.0', () => { server.removeListener('error', reject); done() }) }) }
-  try { await listen(options.port ?? Number(process.env.LANTERNFIN_HOME_PORT || 80)) } catch (e) {
-    if (options.port !== undefined || process.env.LANTERNFIN_HOME_PORT || !['EACCES', 'EADDRINUSE'].includes(e.code)) { store.close(); throw e }
-    await listen(47820)
+  try { await listen(options.port ?? Number(process.env.LANTERNFIN_HOME_PORT || 47820)) } catch (e) {
+    store.close()
+    if (lock) { await lock.close(); await unlink(lockFile) }
+    throw e
   }
   await saveRuntime()
   if (options.mdns !== false && addresses.length) {

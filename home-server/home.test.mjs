@@ -68,23 +68,51 @@ test('profiles preserve legacy watch progress and share providers across indepen
     assert.equal(store.snapshot().rows.some(r => r.key.startsWith('viewer/')),false)
   } finally { store.close(); await rm(dir,{recursive:true}) }
 })
-test('optional loopback tunnel accepts its configured HTTPS origin and still requires pairing', async () => {
+test('public tunnel returns empty 404s until a complete current invite enrolls this browser', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'lf-access-origin-'))
-  const app = await startServer({ dataDir: directory, port: 0, runtime: false, mdns: false, accessOrigin: 'https://watch.example' })
+  await writeFile(resolve(directory,'index.html'), '<html><head></head><body>Portal</body></html>')
+  const app = await startServer({ dataDir: directory, webRoot:directory, port: 0, runtime: false, mdns: false, accessOrigin:'https://watch.example' })
   const base = 'http://127.0.0.1:' + app.server.address().port
   const request = (path, method, headers, data) => new Promise((done,reject) => {
     const req = http.request(base + path,{method,headers:{ Host:'watch.example', Origin:'https://watch.example','X-Lanternfin-Home':'1', ...headers }}, res => {
-      res.resume(); done({status:res.statusCode, cookie:res.headers['set-cookie']?.[0]})
+      const parts = []
+      res.on('data', part => parts.push(part))
+      res.on('end', () => done({status:res.statusCode, cookie:res.headers['set-cookie']?.[0], body:Buffer.concat(parts).toString()}))
     })
     req.on('error',reject); req.end(data && JSON.stringify(data))
   })
   try {
-    assert.equal((await request('/_home/state','GET')).status,401)
-    assert.equal((await request('/_home/pair','POST',{Origin:'https://unrelated.example'},{code:app.store.code})).status,403)
-    const session = await request('/_home/pair','POST',{}, {code:app.store.code})
-    assert.match(session.cookie,/Secure/)
-    assert.equal((await request('/_home/viewers','GET',{Cookie:session.cookie.split(';')[0]})).status,200)
-    assert.equal((await request('/_home/control','POST',{'X-Home-Control':app.runtime().control},{action:'code'})).status,401)
+    const hidden = response => { assert.equal(response.status,404); assert.equal(response.body,''); assert.equal(response.cookie,undefined) }
+    for (const path of ['/','/settings/','/robots.txt','/_home/state','/_home/join','/_home/login.js','/_home/audio-check.m4a','/_home/play/abc','/_home/compat/output/abc']) hidden(await request(path,'GET'))
+    hidden(await request('/_home/control','POST',{'X-Home-Control':app.runtime().control},{action:'code'}))
+    hidden(await request('/_home/pair','POST',{}, {code:app.store.code}))
+    hidden(await request('/_home/join','POST',{}, {invite:app.store.invite}))
+    hidden(await request('/','GET',{Host:new URL(base).host,'CF-Ray':'fixture'}))
+    const local = app.store.pair(app.store.code,'Local device','lan')
+    hidden(await request('/','GET',{Authorization:'Bearer ' + local.token, Cookie:'__Host-lf_home=' + local.token}))
+    const path = app.store.publicInvitePath, invite = app.store.publicInvite
+    assert.equal((await request(path,'GET')).status,200)
+    assert.equal(app.store.devices().length,1)
+    hidden(await request(path,'POST',{}, {invite:app.store.invite}))
+    hidden(await request(path,'POST',{Origin:'https://another.example'}, {invite}))
+    const session = await request(path,'POST',{}, {invite})
+    assert.equal(session.status,204)
+    assert.match(session.cookie,/^__Host-lf_home=.*; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=34560000$/)
+    const signed = {Cookie:session.cookie.split(';')[0]}
+    assert.equal((await request('/','GET',signed)).cookie,session.cookie)
+    const second = await request(path,'POST',signed,{invite})
+    assert.equal(second.status,204)
+    assert.equal(app.store.devices().length,2)
+    app.store.renewCode()
+    hidden(await request(path,'GET'))
+    hidden(await request(path,'POST',{}, {invite}))
+    app.store.codeExpires = Date.now() - 1
+    hidden(await request(app.store.publicInvitePath,'POST',{}, {invite:app.store.publicInvite}))
+    assert.equal((await request('/_home/viewers','GET',signed)).status,200)
+    hidden(await request('/_home/compat/input/test','GET',signed))
+    hidden(await request('/_home/control','POST',{...signed,'X-Home-Control':app.runtime().control},{action:'code'}))
+    assert.match((await request('/_home/logout','POST',signed,{})).cookie,/Max-Age=0$/)
+    hidden(await request('/','GET',signed))
   } finally { await app.close(); await rm(directory,{recursive:true}) }
 })
 test('pairing limits guesses and expires codes', () => {

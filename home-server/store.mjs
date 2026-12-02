@@ -15,12 +15,17 @@ export class HomeStore {
       CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);`)
     if (!this.db.prepare('SELECT value FROM metadata WHERE key=?').get('id')) this.db.prepare('INSERT INTO metadata VALUES (?,?)').run('id', randomBytes(16).toString('hex'))
     this.id = this.db.prepare('SELECT value FROM metadata WHERE key=?').get('id').value
+    // Existing devices keep their LAN credentials. Only a public invite sets this column.
+    if (!this.db.prepare('PRAGMA table_info(devices)').all().some(column => column.name === 'public_origin'))
+      this.db.exec('ALTER TABLE devices ADD COLUMN public_origin TEXT')
     this.renewCode()
     this.attempts = new Map()
   }
   renewCode() {
     this.code = String(randomInt(10000000, 100000000))
     this.invite = randomBytes(32).toString('base64url')
+    this.publicInvite = randomBytes(32).toString('base64url')
+    this.publicInvitePath = '/_home/join/' + randomBytes(16).toString('hex')
     this.codeExpires = Date.now() + 10 * 60 * 1000
     return this.code
   }
@@ -41,13 +46,13 @@ export class HomeStore {
     this.attempts.delete(address)
     return session
   }
-  addDevice(name) {
+  addDevice(name, publicOrigin = null) {
     if (this.devices().length >= 50) throw Object.assign(new Error('This home has 50 paired devices. Forget an old device in Settings before adding another.'), { status: 409 })
     const token = randomBytes(32).toString('base64url'), id = randomBytes(12).toString('hex')
-    this.db.prepare('INSERT INTO devices VALUES (?,?,?,?)').run(id, digest(token), String(name || 'Household device').slice(0, 80), Date.now())
+    this.db.prepare('INSERT INTO devices (id,hash,name,created,public_origin) VALUES (?,?,?,?,?)').run(id, digest(token), String(name || 'Household device').slice(0, 80), Date.now(), publicOrigin)
     return { token, id, homeId: this.id }
   }
-  authorize(token) { return typeof token === 'string' && token.length <= 100 ? this.db.prepare('SELECT id, name FROM devices WHERE hash=?').get(digest(token)) : undefined }
+  authorize(token) { return typeof token === 'string' && token.length <= 100 ? this.db.prepare('SELECT id, name, public_origin AS publicOrigin FROM devices WHERE hash=?').get(digest(token)) : undefined }
   devices() { return this.db.prepare('SELECT id,name,created FROM devices ORDER BY created').all() }
   revoke(id) { this.db.prepare('DELETE FROM devices WHERE id=?').run(id) }
   viewers() { return this.db.prepare('SELECT id,name FROM viewers ORDER BY rowid').all() }

@@ -44,7 +44,7 @@ For silent playback, open **Audio diagnostics**. **Sample stream audio** observe
 
 The server advertises `lanternfin.local` with multicast DNS, including name-conflict detection. If another device owns that name, the launcher prints the alternative name it acquired. No hosts-file edits or router changes are made. The launcher selects the computer's home-network interface instead of common virtual-machine interfaces.
 
-Multicast discovery must reach the other device. Guest Wi-Fi isolation, VPN routing and some TV/browser resolvers can prevent it. Use the **IP fallback** printed by the launcher in that case. If Windows prompts, allow Node.js on the private home network. Port 80 provides the address without a port suffix. If it is busy or requires privileges, the server uses port 47820 and the launcher prints `http://lanternfin.local:47820/`. It does not elevate itself or replace an existing web server.
+Multicast discovery must reach the other device. Guest Wi-Fi isolation, VPN routing and some TV/browser resolvers can prevent it. Use the **IP fallback** printed by the launcher in that case. If Windows prompts, allow Node.js on the private home network. Home uses a fixed port, **47820**, at **http://lanternfin.local:47820/**. If the port is occupied, the launcher reports a startup failure so the tunnel continues pointing to a predictable endpoint. Update older bookmarks and saved TV or mobile Home addresses to include the port.
 
 Optional environment variables:
 
@@ -55,7 +55,11 @@ Optional environment variables:
 | `LANTERNFIN_HOME_DATA` | Store the database, runtime state and server log in a chosen directory. |
 | `LANTERNFIN_HOME_ACCESS_ORIGIN` | Optional exact HTTPS origin, such as `https://watch.example.com`, for a locally running tunnel connector. Omit the trailing slash. |
 
-For optional remote access, configure a Cloudflare Access application and MFA policy for your hostname first. Point a Cloudflare Tunnel running on the Home computer at the loopback HTTP port printed by the launcher. Preserve the public Host header (or set **HTTP Host Header** to your public hostname). Set `LANTERNFIN_HOME_ACCESS_ORIGIN` to that HTTPS origin before starting Home. The server accepts the configured hostname only from a loopback connector. Visitors still pair once and choose a viewer. Local use requires only the launcher and a home-network connection. [Cloudflare Access setup](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)
+For invite-only remote access, add a **Published application** route to a Cloudflare Tunnel running on the Home computer. Choose the public hostname and set the service to `http://127.0.0.1:47820`. Set **HTTP Host Header** to that public hostname. Keep origin cache controls enabled. Set `LANTERNFIN_HOME_ACCESS_ORIGIN` to the exact HTTPS origin, or save the origin on a single line in `public-origin.txt` in the Home data directory. Restart Home after changing it. [Cloudflare Tunnel routing](https://developers.cloudflare.com/tunnel/concepts/routing/) · [Origin settings](https://developers.cloudflare.com/tunnel/reference/origin-parameters/)
+
+Run `code.bat` or `./code.sh` and send the complete **Sign-in link**. On the public domain, a new browser receives an empty 404 at the homepage, sign-in form, API and media addresses. The full invitation works for ten minutes. Its random path opens a minimal page that presents the secret after the `#` to Home and removes the invite from the address bar. Opening that path without the secret cannot enroll a browser. Numeric codes and local links work on the LAN only. Cloudflare Access is optional.
+
+Once invited, the browser can bookmark the bare HTTPS domain. Home requests a 400-day secure cookie and renews it on portal visits. Browser privacy settings can shorten its lifetime. Clearing cookies, signing out or using **Forget** ends that browser’s access. A session created with the older public pairing flow needs a fresh public invite once.
 
 ## Storage and playback
 

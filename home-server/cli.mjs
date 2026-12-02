@@ -58,7 +58,8 @@ try {
   console.log(`  Discovery: ${info.discovery}\n  Library: ${dataDir}`)
   const joinPath = `/_home/join#${info.invite}`
   if (info.invite) {
-    const shareLink = (info.accessOrigin || localOrigin) + joinPath
+    if (info.accessOrigin && !info.publicLink) throw new Error('Restart Home to enable invite-only public links.')
+    const shareLink = info.publicLink || localOrigin + joinPath
     console.log(`\n  Sign-in link: ${shareLink}`)
     if (info.accessOrigin) console.log(`  Home network link: ${localOrigin}${joinPath}`)
     for (const ip of info.addresses) if (ip !== localHost) console.log(`  IP sign-in link: http://${ip}${suffix}${joinPath}`)
@@ -71,7 +72,7 @@ try {
       }
     }
   }
-  if (info.port !== 80) console.log(`\n  Port 80 is unavailable. Include :${info.port} in the address.`)
+  if (info.accessOrigin) console.log(`\n  Public portal: ${info.accessOrigin}/ (invite required)`)
   console.log('\nKeep this computer awake. If Windows asks, allow Node.js on your private home network.\nUse stop.bat or ./stop.sh to stop the server.\n')
   if (command === 'start' && !process.argv.includes('--no-open')) {
     const address = localOrigin + joinPath
