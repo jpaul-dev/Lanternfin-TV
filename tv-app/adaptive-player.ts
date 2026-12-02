@@ -6,7 +6,7 @@ import { safeStats, type PlayerStats } from './diagnostics'
 import { localDownload } from './downloads'
 import { needsSamsungPlayReady } from './samsung-drm'
 import { mp4MediaPlayer, needsMp4Media } from './mp4-media-player'
-import { needsMediaProbe, resolveMediaFormat } from './media-format'
+import { mediaFormat, needsMediaProbe, resolveMediaFormat } from './media-format'
 
 type Request = { headers: Record<string, string>; body?: ArrayBuffer | ArrayBufferView | string | null }
 type AdaptiveTrack = { id?: number; active: boolean; language: string; label?: string; roles?: string[]; channelsCount?: number; codecs?: string; spatialAudio?: boolean }
@@ -188,11 +188,19 @@ export function tvPlayer(video: HTMLVideoElement, report: Report, native?: { api
   let current: Player = html, generation = 0, mediaForFallback: Media | undefined, fallbackPosition = 0, probing: AbortController | undefined
   let live = false
   const adaptive = adaptivePlayer(video, (state, detail) => {
-    if (state === 'error' && current === adaptive && mediaForFallback && canUseNativeHls(mediaForFallback, video)) {
+    if (state === 'error' && current === adaptive && mediaForFallback && !mediaForFallback.playback?.drm &&
+        !mediaForFallback.playback?.problem && !Object.keys(mediaForFallback.playback?.headers || {}).length &&
+        (samsung || canUseNativeHls(mediaForFallback, video))) {
       const media = mediaForFallback, position = fallbackPosition, token = generation
       mediaForFallback = undefined; adaptive.stop()
-      report('loading', 'Trying the TV’s native HLS player…')
-      void adaptive.whenStopped().then(() => { if (token === generation) { current = html; html.play(media.url, position) } })
+      report('loading', 'Trying the TV’s native player…')
+      void adaptive.whenStopped().then(() => {
+        if (token !== generation) return
+        current = samsung || html
+        video.hidden = !!samsung
+        if (native) native.surface.hidden = !samsung
+        current.play(media.url, position)
+      })
     } else report(state, detail)
   }, getShaka)
   return {
@@ -215,7 +223,9 @@ export function tvPlayer(video: HTMLVideoElement, report: Report, native?: { api
       video.style.objectFit = 'contain'
       mediaForFallback = media; fallbackPosition = position || 0
       const nativeHeaders = Object.keys(media.playback?.headers || {}).every(name => ['user-agent', 'cookie'].includes(name.toLowerCase()))
-      const useNative = !!samsung && !media.playback?.problem && nativeHeaders && (!media.playback?.drm || !!native?.api.setDrm && needsSamsungPlayReady(media))
+      const format = mediaFormat(media)
+      const requiresNative = !!localDownload(media) || !!Object.keys(media.playback?.headers || {}).length || (format !== 'hls' && format !== 'dash')
+      const useNative = !!samsung && !media.playback?.problem && nativeHeaders && (media.playback?.drm ? !!native?.api.setDrm && needsSamsungPlayReady(media) : requiresNative)
       const begin = async () => {
         if (token !== generation) return
         let resolved = media

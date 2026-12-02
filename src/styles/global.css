@@ -408,6 +408,19 @@ html[data-tv-overscan] :fullscreen .vjs-control-bar {
     box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-accent) 40%, transparent) !important;
 }
 
+.shaka-video-container .shaka-top-controls {
+    top: 8px;
+    width: calc(100% - 24px);
+    padding-inline: 8px;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 14px;
+    background: rgba(10,15,22,.78);
+}
+.shaka-video-container .shaka-bottom-controls {
+    border-radius: 12px;
+    background: linear-gradient(0deg,rgba(4,9,15,.90),rgba(4,9,15,.55));
+}
+
 dialog[open] {
     animation: dialog-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }

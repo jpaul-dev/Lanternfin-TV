@@ -1181,7 +1181,10 @@ function attachHlsToVideo(
   active: ActiveHlsRef,
   onGiveUp: () => void,
   telemetry?: PlaybackTelemetry,
-  forceNative = false,
+  { forceNative = false, tolerateLivePlaylistErrors = false }: {
+    forceNative?: boolean
+    tolerateLivePlaylistErrors?: boolean
+  } = {},
 ): void {
   const existing = active.get()
   if (existing) {
@@ -1223,7 +1226,13 @@ function attachHlsToVideo(
   }
   log.info(`[xt:player] hls transport=hls.js loader=${isTauri ? "tauri-http" : "xhr"}`)
   // Off by default: a manifest's DEFAULT=YES rendition would otherwise render unasked.
-  const hlsConfig: Record<string, unknown> = { enableWorker: true, subtitleDisplay: false }
+  const hlsConfig: Record<string, unknown> = {
+    enableWorker: true,
+    subtitleDisplay: false,
+    // IPTV playlist refreshes can contain duplicate or misordered tags while
+    // still listing playable segments. Keep the live buffer across those updates.
+    ignorePlaylistParsingErrors: tolerateLivePlaylistErrors,
+  }
   if (isTauri) {
     hlsConfig.loader = createTauriHlsLoaderClass(authorization, authorizedOrigin)
   } else if (authorization) {
@@ -1237,6 +1246,25 @@ function attachHlsToVideo(
     }
   }
   const hls = new Hls(hlsConfig)
+  function giveUp(detail: string) {
+    if (active.get() !== hls) return
+    active.set(null)
+    try { hls.destroy() } catch {}
+    telemetry?.emit("fatal", detail)
+    onGiveUp()
+  }
+  if (tolerateLivePlaylistErrors) {
+    // A missing target duration also raises a parsing warning, but without
+    // that interval hls.js can schedule the next live reload immediately.
+    const checkTiming = (_event: unknown, { details }: { details: { live: boolean; targetduration: number } }) => {
+      if (details.live && !(Number.isFinite(details.targetduration) && details.targetduration > 0)) {
+        queueMicrotask(() => giveUp("levelParsingError"))
+      }
+    }
+    for (const event of [Hls.Events.LEVEL_LOADED, Hls.Events.AUDIO_TRACK_LOADED, Hls.Events.SUBTITLE_TRACK_LOADED]) {
+      hls.on(event, checkTiming)
+    }
+  }
   let netRecover = 0
   let mediaRecover = 0
   let parseErrors = 0
@@ -1301,10 +1329,7 @@ function attachHlsToVideo(
     if (!data?.fatal) {
       telemetry?.emit("engine-error", String(data?.details || "hls non-fatal error"))
       if (isParseError && parseErrorStormExhausted()) {
-        try { hls.destroy() } catch {}
-        if (active.get() === hls) active.set(null)
-        telemetry?.emit("fatal", String(data.details))
-        onGiveUp()
+        giveUp(String(data.details))
       }
       return
     }
@@ -1329,10 +1354,7 @@ function attachHlsToVideo(
       try { hls.recoverMediaError() } catch {}
       return
     }
-    try { hls.destroy() } catch {}
-    if (active.get() === hls) active.set(null)
-    telemetry?.emit("fatal", String(data?.details || "hls fatal error"))
-    onGiveUp()
+    giveUp(String(data?.details || "hls fatal error"))
   })
   hls.loadSource(cleanUrl)
   hls.attachMedia(video)
@@ -2169,7 +2191,7 @@ async function mountVideoJs(
   return wrapped
 }
 
-async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions = {}): Promise<VjsLikeHandle> {
+async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions = {}, preferShaka = false): Promise<VjsLikeHandle> {
   const [{ default: Artplayer }, { default: Hls }] = await Promise.all([
     import("artplayer"),
     import("hls.js"),
@@ -2199,6 +2221,9 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   let pendingDrm: DrmOptions | null = null
   let pendingIsLive = true
   const homeLiveUi = homeHosted() && !!options.liveui
+  const managedErrors = homeLiveUi || preferShaka
+  let shakaReleased: Promise<void> = Promise.resolve()
+  let shakaFailed = false
   let liveFallback: object | null = null
   let pendingDurationSeconds: number | undefined
   let pendingTimelineOffsetSeconds: number | undefined
@@ -2231,20 +2256,28 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
     return Promise.resolve()
   }
 
+  function releaseShaka() {
+    if (activeShaka) {
+      const previous = activeShaka
+      activeShaka = null
+      shakaReleased = Promise.resolve(previous.destroy()).catch(() => {})
+    }
+    return shakaReleased
+  }
+
   function destroyArtEngines(includeHls = true) {
     if (includeHls && activeHls) {
       try { activeHls.destroy() } catch {}
       activeHls = null
     }
     destroyMpegts()
-    if (activeShaka) {
-      try { activeShaka.destroy() } catch {}
-      activeShaka = null
-    }
+    void releaseShaka()
   }
 
-  function loadDashIntoVideo(video: HTMLVideoElement, url: string, drm: DrmOptions | null) {
+  async function loadDashIntoVideo(video: HTMLVideoElement, url: string, drm: DrmOptions | null) {
     destroyArtEngines()
+    await shakaReleased
+    if (pendingSrc !== url) return
     audioControl.setSource(null)
     hlsSubtitleControl.setSource(null)
     attachShaka(
@@ -2268,8 +2301,8 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
 
   // Keep the channel and its grant across an engine failure. A second failure
   // goes to the live page's retry policy exactly once for this attempt.
-  function tryLiveFallback(video: HTMLVideoElement, url: string) {
-    if (!homeLiveUi || !pendingIsLive || pendingSrc !== url) return false
+  function tryShakaHls(video: HTMLVideoElement, url: string) {
+    if ((!preferShaka && !(homeLiveUi && pendingIsLive)) || shakaFailed || pendingSrc !== url) return false
     if (liveFallback) return true
     const attempt = liveFallback = {}
     let finished = false
@@ -2277,28 +2310,40 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
     const failed = () => {
       if (!current()) return
       finished = true
+      if (preferShaka) {
+        shakaFailed = true
+        void releaseShaka().then(() => {
+          if (liveFallback !== attempt || pendingSrc !== url) return
+          liveFallback = null
+          telemetry.emit("engine-switch", "shaka -> hls.js")
+          loadHlsIntoVideo(video, url)
+          void video.play().catch(() => {})
+        })
+        return
+      }
       video.dispatchEvent(new Event("lf-live-failure"))
     }
     destroyArtEngines()
     audioControl.setSource(null)
     hlsSubtitleControl.setSource(null)
-    telemetry.emit("engine-switch", "hls.js -> shaka")
-    void attachShaka(video, url, null, codecState,
-      { get: () => activeShaka, set: handle => { activeShaka = handle } },
-      failed, current, telemetry, "application/x-mpegURL").then(() => {
+    if (!preferShaka) telemetry.emit("engine-switch", "hls.js -> shaka")
+    void shakaReleased.then(() => {
+      if (current()) return attachShaka(video, url, null, codecState,
+        { get: () => activeShaka, set: handle => { activeShaka = handle } },
+        failed, current, telemetry, "application/x-mpegURL")
+    }).then(() => {
       if (current() && activeShaka) audioControl.setSource(createShakaAudioSource((activeShaka as any).player))
     }).catch(failed)
     return true
   }
 
   // Shared by explicit HLS and .ts URLs discovered to serve an HLS playlist.
-  function loadHlsIntoVideo(video: HTMLVideoElement, url: string) {
+  async function loadHlsIntoVideo(video: HTMLVideoElement, url: string) {
     if (pendingSrc !== url) return
+    if (preferShaka && tryShakaHls(video, url)) return
     destroyMpegts()
-    if (activeShaka) {
-      try { activeShaka.destroy() } catch {}
-      activeShaka = null
-    }
+    await releaseShaka()
+    if (pendingSrc !== url) return
     attachHlsToVideo(
       Hls,
       video,
@@ -2307,12 +2352,12 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
       { get: () => activeHls, set: (handle) => { activeHls = handle } },
       () => {
         if (pendingSrc !== url) return
-        if (tryLiveFallback(video, url)) return
+        if (tryShakaHls(video, url)) return
         audioControl.setSource(pendingAudioSource)
         try { video.dispatchEvent(new Event("error")) } catch {}
       },
       telemetry,
-      pendingPreferNativeHls,
+      { forceNative: pendingPreferNativeHls, tolerateLivePlaylistErrors: homeLiveUi && pendingIsLive },
     )
     audioControl.setSource(activeHls ? createHlsAudioSource(activeHls as any) : null)
     hlsSubtitleControl.setSource(activeHls ? createHlsSubtitleSource(activeHls as any) : null)
@@ -2424,13 +2469,13 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   if (art.isReady) applyPreload()
   else art.on("ready", applyPreload)
 
-  if (homeLiveUi) {
+  if (managedErrors) {
     // Live TV already owns the retry budget. Artplayer's independent timer
     // otherwise reloads the old source while its engine is recovering.
     art.off("video:error")
     art.video.addEventListener("error", () => {
       if (!pendingSrc || liveFallback) return
-      if (activeHls && tryLiveFallback(art.video, pendingSrc)) return
+      if (activeHls && tryShakaHls(art.video, pendingSrc)) return
       art.video.dispatchEvent(new Event("lf-live-failure"))
     })
   }
@@ -2449,7 +2494,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
   let restoreMetadata: (() => void) | undefined
   const conversion = homeHosted() ? homeMovieConversion(art.video, url => {
     attachHlsToVideo(Hls, art.video, url, codecState, { get: () => activeHls, set: handle => { activeHls = handle } },
-      () => conversion?.failed(), telemetry, /Apple/i.test(navigator.vendor))
+      () => conversion?.failed(), telemetry, { forceNative: /Apple/i.test(navigator.vendor) })
   }, () => {
     destroyArtEngines()
     art.video.pause()
@@ -2552,6 +2597,7 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
       src = homeMediaUrl(src, { "user-agent": getUserAgent() || DEFAULT_BROWSER_UA })
       conversion?.reset()
       initialFile = homeFile
+      shakaFailed = false
       liveFallback = null
       pendingSrc = src
       pendingPreferNativeHls = !!preferNativeHls
@@ -2689,13 +2735,13 @@ async function mountArtPlayer(videoEl: HTMLVideoElement, options: MountOptions =
       return value
     },
     on(event, fn) {
-      art.video?.addEventListener(homeLiveUi && event === "error" ? "lf-live-failure" : event, fn as EventListener)
+      art.video?.addEventListener(managedErrors && event === "error" ? "lf-live-failure" : event, fn as EventListener)
     },
     off(event, fn) {
-      art.video?.removeEventListener(homeLiveUi && event === "error" ? "lf-live-failure" : event, fn as EventListener)
+      art.video?.removeEventListener(managedErrors && event === "error" ? "lf-live-failure" : event, fn as EventListener)
     },
     one(event, fn) {
-      art.video?.addEventListener(homeLiveUi && event === "error" ? "lf-live-failure" : event, fn as EventListener, { once: true })
+      art.video?.addEventListener(managedErrors && event === "error" ? "lf-live-failure" : event, fn as EventListener, { once: true })
     },
     el() {
       return container
@@ -2777,6 +2823,8 @@ async function mountShaka(videoEl: HTMLVideoElement, options: MountOptions = {})
     const accentColor = getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim()
       || "oklch(0.78 0.15 330)"
     ui.configure({
+      topControlPanelElements: ["content_title", "spacer", "language", "captions", "quality"],
+      overflowMenuButtons: ui.getConfiguration().overflowMenuButtons.filter((item: string) => !["language", "captions", "quality"].includes(item)),
       seekBarColors: { played: accentColor },
       volumeBarColors: { level: accentColor },
     })
@@ -2832,6 +2880,10 @@ async function mountShaka(videoEl: HTMLVideoElement, options: MountOptions = {})
 
   player.addEventListener("error", (event: any) => {
     if (!pendingSrc) return
+    if (event.detail?.severity === shaka.util.Error.Severity.RECOVERABLE) {
+      telemetry.emit("recover", describeShakaError(event.detail))
+      return
+    }
     fail(pendingSrc, describeShakaError(event?.detail))
   })
   player.addEventListener("adaptation", () => emitShakaVariant(player, () => !!pendingSrc, telemetry))
@@ -2961,7 +3013,8 @@ async function mountShaka(videoEl: HTMLVideoElement, options: MountOptions = {})
   }
 
   const handle: VjsLikeHandle = {
-    src({ src, type, drm, isLive, durationSeconds, timelineOffsetSeconds, subtitles }) {
+    src({ src, title, type, drm, isLive, durationSeconds, timelineOffsetSeconds, subtitles }) {
+      video.title = title || ""
       src = homeMediaUrl(src, { "user-agent": getUserAgent() || DEFAULT_BROWSER_UA })
       pendingSrc = src
       pendingDrm = drm ?? null
@@ -3177,15 +3230,15 @@ export async function mountPlayer(
   if (backend === "artplayer" && isAndroid) backend = "videojs"
   if (backend === "mpv" || backend === "vlc") {
     if (!externalPlayersAvailable) {
-      log.warn(`[xt:player] external backend "${backend}" requested but not available; falling back to artplayer`)
+      log.warn(`[xt:player] external backend "${backend}" requested but not available; falling back to Shaka`)
       try {
         document.dispatchEvent(
           new CustomEvent("xt:player-fallback", {
-            detail: { requested: backend, used: "artplayer" },
+            detail: { requested: backend, used: "shaka" },
           }),
         )
       } catch {}
-      return mountPlayer(videoEl, "artplayer", options)
+      return mountPlayer(videoEl, "shaka", options)
     }
     return {
       kind: "external",
@@ -3203,7 +3256,9 @@ export async function mountPlayer(
     }
   }
   if (backend === "shaka") {
-    const handle = await mountShaka(videoEl, options)
+    const hosted = homeHosted()
+    const handle = hosted ? await mountArtPlayer(videoEl, options, true) : await mountShaka(videoEl, options)
+    if (hosted) wireHomePlayback(handle)
     wireMonoAudioDisposal(handle)
     return {
       kind: "embedded",
@@ -3211,7 +3266,7 @@ export async function mountPlayer(
       handle,
     }
   }
-  // artplayer (default)
+  // Explicit ArtPlayer preference.
   const handle = await mountArtPlayer(videoEl, options)
   if (homeHosted()) wireHomePlayback(handle)
   wireMonoAudioDisposal(handle)

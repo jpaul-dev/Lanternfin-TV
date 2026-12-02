@@ -7,7 +7,7 @@ import {
   type Mounted,
   type VjsLikeHandle,
 } from "@/scripts/lib/player-runtime"
-import { getPlayerBackend } from "@/scripts/lib/app-settings.js"
+import { DEFAULT_PLAYER_BACKEND, getPlayerBackend } from "@/scripts/lib/app-settings.js"
 import type { CastDescriptorV1 } from "@/scripts/lib/tv-cast-descriptor"
 import { t } from "@/scripts/lib/i18n.js"
 import { log } from "@/scripts/lib/log.js"
@@ -68,6 +68,7 @@ export interface ReceiverLiveContext {
 }
 
 export interface ReceiverPlayOptions {
+  confirmPlayback?: boolean
   liveContext?: ReceiverLiveContext
   episode?: Parameters<typeof launchAndroidNativeVod>[0]["episode"]
 }
@@ -162,6 +163,7 @@ export function createEmbeddedReceiverEngine(
   // Guards a stale async handleError from clobbering a newer session.
   let playGeneration = 0
   let pendingResumeCleanup: (() => void) | null = null
+  let confirmStart: ((playing: boolean) => void) | undefined
 
   let titleHideTimer: ReturnType<typeof setTimeout> | null = null
   let errorHideTimer: ReturnType<typeof setTimeout> | null = null
@@ -275,6 +277,8 @@ export function createEmbeddedReceiverEngine(
   }
 
   async function handleError(context: FailureContext = "player"): Promise<void> {
+    if (tearingDown) return
+    if (confirmStart) { teardownInternal(false, {reportIdle:false}); return }
     // A flapping stream fires error after error; the first report speaks for them all.
     if (errorReported) return
     errorReported = true
@@ -371,6 +375,8 @@ export function createEmbeddedReceiverEngine(
   }
 
   function teardownInternal(notify: boolean, options?: { reportIdle?: boolean }): void {
+    confirmStart?.(false)
+    confirmStart = undefined
     tearingDown = true
     playGeneration++
     if (titleHideTimer) clearTimeout(titleHideTimer)
@@ -397,6 +403,8 @@ export function createEmbeddedReceiverEngine(
     if (mediaListenersWired) return
     mediaListenersWired = true
     handle.on("playing", () => {
+      confirmStart?.(true)
+      confirmStart = undefined
       showLoading(false)
       dom.pausedEl?.classList.add("hidden")
       clearLoadingWatchdog()
@@ -404,7 +412,7 @@ export function createEmbeddedReceiverEngine(
       report({ state: "playing" })
     })
     handle.on("pause", () => {
-      if (tearingDown) return
+      if (tearingDown || confirmStart) return
       clearLoadingWatchdog()
       dom.pausedEl?.classList.remove("hidden")
       report({ state: "paused" })
@@ -441,7 +449,7 @@ export function createEmbeddedReceiverEngine(
     if (mounted?.kind === "embedded") return mounted.handle
     if (!dom.videoEl) return null
     let backend = getPlayerBackend()
-    if (backend === "mpv" || backend === "vlc") backend = "artplayer"
+    if (backend === "mpv" || backend === "vlc") backend = DEFAULT_PLAYER_BACKEND
     const result = await mountPlayer(dom.videoEl, backend, { autoplay: true })
     if (result.kind !== "embedded") {
       log.warn("[xt:receiver] mountPlayer returned an external backend; receiver requires embedded playback")
@@ -453,7 +461,7 @@ export function createEmbeddedReceiverEngine(
   }
 
   return {
-    async play(descriptor: CastDescriptorV1): Promise<boolean> {
+    async play(descriptor: CastDescriptorV1, playOptions?: ReceiverPlayOptions): Promise<boolean> {
       const attemptGeneration = ++playGeneration
       tearingDown = false
       clearDeadVideoWatchdog()
@@ -478,8 +486,12 @@ export function createEmbeddedReceiverEngine(
       if (attemptGeneration !== playGeneration) return false
       activeHandle = handle
 
+      const started = playOptions?.confirmPlayback
+        ? new Promise<boolean>(resolve => { confirmStart = resolve }) : true
+
       handle.src({
         src: descriptor.src,
+        title: descriptor.title,
         type: descriptor.mime,
         drm: descriptor.drm ?? null,
         isLive: descriptor.isLive,
@@ -508,7 +520,7 @@ export function createEmbeddedReceiverEngine(
       })
 
       showPlayerView(descriptor.title)
-      return true
+      return started
     },
 
     control(action: ReceiverControlAction, seconds?: number): void {

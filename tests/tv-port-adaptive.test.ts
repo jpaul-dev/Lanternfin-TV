@@ -124,6 +124,11 @@ it('selects native PlayReady for supported native-only headers and keeps ordinar
   let listener: Record<string, (...args: any[]) => void> = {}
   const api: AVPlay = { open: vi.fn(), close: vi.fn(), stop: vi.fn(), play: vi.fn(), pause: vi.fn(), getState: () => 'IDLE', getDuration: () => 100000, getCurrentTime: () => 0, setDisplayRect: vi.fn(), setDisplayMethod: vi.fn(), setDrm: vi.fn(), setStreamingProperty: vi.fn(), setListener: value => { listener = value }, prepareAsync: vi.fn(), seekTo: vi.fn() }
   const player = tvPlayer(video, h.report, { api, surface }, async () => h.runtime as any)
+  player.play('https://example.com/clear-live.m3u8'); await settle()
+  expect(player.diagnostics?.().engine).toBe('shaka')
+  expect(api.open).not.toHaveBeenCalled()
+  player.stop(); await settle()
+  h.engine.load.mockClear()
   const drm = { system: 'com.microsoft.playready', licenseUrl: 'https://license.example/rights', headers: { Authorization: 'license-token' } }
   player.play({ url: 'https://example.com/native.mpd', playback: { headers: { Cookie: 'media-cookie' }, drm } }); await settle()
   expect(api.open).toHaveBeenCalledWith('https://example.com/native.mpd'); expect(api.setDrm).toHaveBeenCalledOnce(); expect(h.engine.load).not.toHaveBeenCalled(); expect(video.hidden).toBe(true); expect(surface.hidden).toBe(false); expect(player.diagnostics?.()).toEqual({ engine: 'samsung' })

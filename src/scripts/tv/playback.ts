@@ -548,7 +548,10 @@ async function runStartSession(descriptor: CastDescriptorV1, session: StartSessi
         if (isStalePlayAttempt(generation)) return false
         startingEngine = engine
         startingGeneration = generation
-        const success = await engine.play(candidateDescriptor, playOptions)
+        const success = await engine.play(candidateDescriptor, {
+          ...playOptions, confirmPlayback: engine === registry.embedded && !!registry.native && preference === "auto" &&
+            !candidateDescriptor.drm && !candidateDescriptor.timelineOffsetSeconds,
+        })
         const stillOwnsStarting = startingEngine === engine && startingGeneration === generation
         if (isStalePlayAttempt(generation)) {
           if (success && stillOwnsStarting) {
@@ -573,7 +576,7 @@ async function runStartSession(descriptor: CastDescriptorV1, session: StartSessi
       playOptions: session.playOptions,
       onFallback: () => {
         if (!isStalePlayAttempt(generation)) {
-          log.warn("[xt:tv-playback] native playback unavailable, falling back to embedded playback")
+          log.warn("[xt:tv-playback] switching playback engine after startup failure")
         }
       },
     })).started

@@ -18,6 +18,7 @@ const extension = matroska && !process.env.LANTERNFIN_TEST_DISGUISED_MP4 ? 'mkv'
 let mediaRequests = 0
 const liveTest = process.env.LANTERNFIN_TEST_LIVE_FFMPEG
 const liveStarts = new Map()
+let irregularUpdates = 0
 if (liveTest) {
   await promisify(execFile)(liveTest, ['-loglevel','error','-f','lavfi','-i','testsrc2=s=320x180:r=24',
     '-f','lavfi','-i','sine=f=440:r=48000','-t','120','-c:v','libx264','-preset','ultrafast',
@@ -33,7 +34,14 @@ const provider = createServer(async (req, res) => {
     // The second channel returns a bad first manifest, then a healthy feed.
     if (!start && url.pathname.endsWith('/44.m3u8')) return res.end('incomplete')
     const seq = Math.min(51, Math.floor((Date.now() - (start || Date.now())) / 2000))
-    return res.end(['#EXTM3U','#EXT-X-VERSION:3','#EXT-X-TARGETDURATION:2','#EXT-X-MEDIA-SEQUENCE:' + seq,
+    // The segments remain valid when a provider repeats the same target
+    // duration in a refresh. A strict parser reports levelParsingError.
+    const durationTag = '#EXT-X-TARGETDURATION:2'
+    const repeatedTag = seq >= 3 && url.pathname.endsWith('/43.m3u8')
+    if (repeatedTag) irregularUpdates++
+    const missingDuration = !start && url.pathname.endsWith('/45.m3u8')
+    const durations = missingDuration ? [] : repeatedTag ? [durationTag, durationTag] : [durationTag]
+    return res.end(['#EXTM3U','#EXT-X-VERSION:3',...durations,'#EXT-X-MEDIA-SEQUENCE:' + seq,
       ...Array.from({length:8},(_,i) => '#EXTINF:2.0,\n/segment' + (seq+i) + '.ts'),''].join('\n'))
   }
   if (liveTest && /^\/segment\d+\.ts$/.test(url.pathname)) {
@@ -54,7 +62,7 @@ const provider = createServer(async (req, res) => {
   const data = !action ? { user_info: { auth: 1, status: 'Active', username: 'fixture', exp_date: '2100000000', max_connections: '5' }, server_info: { url: 'fixture', timezone: 'UTC' } }
     : action === 'get_vod_categories' ? [{ category_id: '1', category_name: 'Test movies' }]
     : liveTest && action === 'get_live_categories' ? [{category_id:'1',category_name:'Live tests'}]
-    : liveTest && action === 'get_live_streams' ? [43,44].map(id=>({stream_id:id,name:'Test channel '+id,category_id:'1',stream_type:'live'}))
+    : liveTest && action === 'get_live_streams' ? [43,44,45].map(id=>({stream_id:id,name:'Test channel '+id,category_id:'1',stream_type:'live'}))
     : action === 'get_vod_streams' ? [movie]
     : action === 'get_vod_info' ? { info: { name: movie.name, plot: 'A local fixture for testing household playback.', duration_secs: 120 }, movie_data: movie }
     : []
@@ -344,20 +352,49 @@ async function checkHousehold() {
       if (lastFailure) await tools.locator('dt').filter({hasText:'Last engine failure'}).locator('+ dd').filter({hasText:lastFailure}).waitFor()
       await tools.getByRole('button',{name:'Close playback tools'}).click()
     }
-    for (const id of [43,44]) {
+    // Start in a fresh browser with its real default. Then exercise a viewer
+    // who explicitly picked ArtPlayer, including its independent fallback.
+    for (const {id, engine, failure, watchSeconds} of [
+      {id:43, engine:'shaka', watchSeconds:65},
+      {id:43, engine:'hls.js', watchSeconds:65},
+      {id:44, engine:'shaka', failure:'manifestParsingError', watchSeconds:42},
+      {id:45, engine:'shaka', failure:'levelParsingError', watchSeconds:10},
+    ]) {
+      if (engine === 'hls.js') {
+        await a.evaluate(()=>localStorage.setItem('xt_player_backend','artplayer'))
+        await a.reload()
+        liveStarts.clear()
+        irregularUpdates = 0
+      }
       const before = grants
       await a.locator('button[data-role=play][title="Test channel ' + id + '"]').click()
       await a.waitForFunction(() => { const v = document.querySelector('.lf-cinema video'); return v?.videoWidth && !v.paused && v.currentTime > 0 },null,{timeout:45000})
       const video = a.locator('.lf-cinema video')
-      await expectEngine(id === 44 ? 'shaka' : 'hls.js', id === 44 ? 'manifestParsingError' : undefined)
+      await expectEngine(engine, failure)
       if (id === 44) await video.evaluate(v=>v.dispatchEvent(new Event('stalled')))
       const at = await video.evaluate(v=>v.currentTime)
+      await video.evaluate(v => {
+        v.dataset.bufferResets = '0'
+        v.addEventListener('emptied', () => { v.dataset.bufferResets = String(Number(v.dataset.bufferResets) + 1) })
+      })
       // Check actual decoded frames and elapsed media time, past the reported
       // 5–10 second cycle and the stream page's 30 second stall watchdog.
-      await a.waitForTimeout(id === 44 ? 42000 : 15000)
-      const end = await video.evaluate(v=>({time:v.currentTime,frames:v.getVideoPlaybackQuality().totalVideoFrames,playing:!v.paused && !v.error}))
-      assert.ok(end.playing && end.frames > 100 && end.time - at > (id === 44 ? 38 : 11), JSON.stringify(end))
+      await a.waitForTimeout(watchSeconds * 1000)
+      const end = await video.evaluate(v=>({time:v.currentTime,frames:v.getVideoPlaybackQuality().totalVideoFrames,playing:!v.paused && !v.error,resets:v.dataset.bufferResets}))
+      assert.ok(end.playing && end.frames > 100 && end.time - at > watchSeconds - 4, JSON.stringify(end))
       if (id === 43) {
+        assert.ok(irregularUpdates >= 3,'the player reloaded several playlists with a duplicate tag')
+        assert.equal(end.resets,'0','playlist updates must not detach the playing video')
+        await expectEngine(engine)
+        if (engine === 'shaka') {
+          const cinema = a.locator('.lf-cinema')
+          await cinema.hover({position:{x:12,y:12}})
+          await cinema.getByRole('button',{name:'Audio tracks',exact:true}).click()
+          await cinema.getByRole('heading',{name:'Audio tracks'}).waitFor()
+          await cinema.screenshot({path:resolve(projectRoot,'artifacts/home-smoke/shaka-live.png')})
+        }
+      }
+      if (id === 43 && engine === 'hls.js') {
         await video.evaluate(v=>v.dispatchEvent(new Event('error')))
         await expectEngine('shaka')
         await a.waitForFunction(() => { const v=document.querySelector('.lf-cinema video'); return v?.videoWidth && !v.paused && v.readyState >= 3 })

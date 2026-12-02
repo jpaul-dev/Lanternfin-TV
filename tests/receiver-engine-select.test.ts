@@ -62,9 +62,11 @@ describe("selectEngine", () => {
     expect(selectEngine(registry, offsetDescriptor, "auto")).toBe(registry.embedded)
   })
 
-  it("defaults to native under auto preference otherwise", () => {
+  it("defaults to embedded adaptive playback and uses native for files or required headers", () => {
     const registry: EngineRegistry = { embedded: stubEngine(), native: stubEngine() }
-    expect(selectEngine(registry, descriptor(), "auto")).toBe(registry.native)
+    expect(selectEngine(registry, descriptor(), "auto")).toBe(registry.embedded)
+    expect(selectEngine(registry, descriptor({src:"https://tv.example/movie.mkv"}), "auto")).toBe(registry.native)
+    expect(selectEngine(registry, descriptor({headers:{referer:"https://tv.example"}}), "auto")).toBe(registry.native)
   })
 })
 
@@ -80,9 +82,10 @@ describe("fallbackEngineFor", () => {
     expect(fallbackEngineFor(registry, registry.native!, rtspDescriptor)).toBeNull()
   })
 
-  it("returns null when the failed engine was embedded", () => {
+  it("can recover clear adaptive streams with native playback", () => {
     const registry: EngineRegistry = { embedded: stubEngine(), native: stubEngine() }
-    expect(fallbackEngineFor(registry, registry.embedded, descriptor())).toBeNull()
+    expect(fallbackEngineFor(registry, registry.embedded, descriptor())).toBe(registry.native)
+    expect(fallbackEngineFor(registry, registry.embedded, descriptor({drm:{drmScheme:"clearkey"}}))).toBeNull()
   })
 })
 
@@ -94,7 +97,7 @@ describe("playWithFallback", () => {
     const onFallback = vi.fn()
     const start = vi.fn((engine: ReceiverEngine, castDescriptor: CastDescriptorV1) => engine.play(castDescriptor))
 
-    const result = await playWithFallback(registry, descriptor(), { preference: "auto", start, onFallback })
+    const result = await playWithFallback(registry, descriptor(), { preference: "native", start, onFallback })
 
     expect(result).toEqual({ engine: embeddedEngine, started: true })
     expect(onFallback).toHaveBeenCalledWith(nativeEngine, embeddedEngine)
@@ -109,7 +112,7 @@ describe("playWithFallback", () => {
     const onFallback = vi.fn()
     const start = vi.fn((engine: ReceiverEngine, castDescriptor: CastDescriptorV1) => engine.play(castDescriptor))
 
-    const result = await playWithFallback(registry, descriptor(), { preference: "auto", start, onFallback })
+    const result = await playWithFallback(registry, descriptor(), { preference: "native", start, onFallback })
 
     expect(result).toEqual({ engine: nativeEngine, started: true })
     expect(onFallback).not.toHaveBeenCalled()
