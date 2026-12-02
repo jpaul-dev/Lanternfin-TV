@@ -17,6 +17,15 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+      - name: Prepare matching simulator devices
+        run: |
+          set -euo pipefail
+          for family in iPhone iPad; do
+            sdk_runtime=iOS-$(xcrun --sdk iphonesimulator --show-sdk-version | tr . -)
+            udid=$(xcrun simctl list devices available -j | RUNTIME="$sdk_runtime" FAMILY="$family" python3 -c "import json,os,sys; ds=json.load(sys.stdin)['devices']; print(next(d['udid'] for r in ds if r.endswith('.'+os.environ['RUNTIME']) for d in ds[r] if d['name'].startswith(os.environ['FAMILY'])))")
+            echo "${family}_SIMULATOR=$udid" >> "$GITHUB_ENV"
+            if [[ "$family" == iPhone ]]; then xcrun simctl boot "$udid"; fi
+          done
       - name: Generate Xcode project
         working-directory: apple
         run: |
@@ -46,8 +55,8 @@ jobs:
           fixture=$!
           trap 'kill "$fixture" || true' EXIT
           for family in iPhone iPad; do
-            sdk_runtime=iOS-$(xcrun --sdk iphonesimulator --show-sdk-version | tr . -)
-            udid=$(xcrun simctl list devices available -j | RUNTIME="$sdk_runtime" FAMILY="$family" python3 -c "import json,os,sys; ds=json.load(sys.stdin)['devices']; print(next(d['udid'] for r in ds if r.endswith('.'+os.environ['RUNTIME']) for d in ds[r] if d['name'].startswith(os.environ['FAMILY'])))")
+            variable="${family}_SIMULATOR"
+            udid="${!variable}"
             xcrun simctl boot "$udid" || true
             xcrun simctl bootstatus "$udid" -b
             xcodebuild -project Lanternfin.xcodeproj -scheme Lanternfin -destination "id=$udid" -parallel-testing-enabled NO -derivedDataPath Build/simulator -resultBundlePath "Build/$family.xcresult" test-without-building
