@@ -7,6 +7,7 @@ import { networkInterfaces, homedir } from 'node:os'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { HomeStore } from './store.mjs'
+import { HomeCatalog } from './catalog.mjs'
 import { guardViewer, ViewerAccess } from './viewer-access.mjs'
 import { mediaRequest, relay, serveMediaFile } from './relay.mjs'
 import { Compatibility } from './compatibility.mjs'
@@ -74,6 +75,7 @@ export async function startServer(options = {}) {
   const runtimeFile = resolve(dataDir, 'running.json')
   let server
   const compatibility = new Compatibility({ dataDir, origin: () => `http://127.0.0.1:${server.address().port}`, blocked: () => ['127.0.0.1', ...localAddresses()].map(ip => `${ip}:${server.address().port}`), authorize: token => store.authorize(token), ...options.mediaTools })
+  const catalog = new HomeCatalog(store, dataDir, () => ['127.0.0.1', ...localAddresses()].map(ip => ip + ':' + server.address().port))
   const runtime = () => ({ id: store.id, instance, pid: process.pid, port: server.address().port, hostname, discovery, addresses, control })
   async function saveRuntime() { if (!closing && options.runtime !== false) await writeFile(runtimeFile, JSON.stringify(runtime()), { mode: 0o600 }) }
   async function close() {
@@ -83,6 +85,7 @@ export async function startServer(options = {}) {
     if (responder) await responder.shutdown().catch(() => {})
     server.closeAllConnections()
     await new Promise(done => server.close(done))
+    await catalog.close()
     store.close()
     if (lock) { await lock.close(); await unlink(lockFile).catch(() => {}) }
     if (options.runtime !== false) {
@@ -190,7 +193,28 @@ export async function startServer(options = {}) {
         if (!Number.isSafeInteger(since) || since < 0) throw new Error('Invalid sync cursor.')
         return json(res, store.snapshot(since, viewer))
       }
-      if (url.pathname === '/_home/sync' && req.method === 'POST') { const data = await body(req); checkViewer(); return json(res, store.sync(data.changes, data.since, viewer)) }
+      if (url.pathname === '/_home/sync' && req.method === 'POST') {
+        const data = await body(req)
+        checkViewer()
+        const result = store.sync(data.changes, data.since, viewer)
+        for (const change of data.changes) {
+          if (change.key.startsWith('source/') && change.value === null && result.accepted.includes(change.op) &&
+              store.db.prepare('SELECT value FROM records WHERE key=?').get(change.key)?.value === 'null') {
+            await catalog.drop(change.key.slice(7))
+          }
+        }
+        return json(res, result)
+      }
+      const catalogRoute = /^\/_home\/catalog\/([a-f0-9]{16})\/(coverage|row|detail)$/.exec(url.pathname)
+      if (catalogRoute) {
+        checkViewer()
+        const action = catalogRoute[2]
+        if (req.method !== 'POST' && !(req.method === 'GET' && action === 'coverage')) return json(res, { error:'Method not allowed.' },405)
+        const data = req.method === 'POST' ? await body(req) : {}
+        const result = await catalog.result(catalogRoute[1],action,data,viewer)
+        checkViewer()
+        return json(res,result)
+      }
       if (url.pathname === '/_home/devices' && req.method === 'GET') return json(res, { devices: store.devices(), current: device.id })
       if (url.pathname === '/_home/tv-code' && req.method === 'POST') {
         return json(res, { ...store.issueTVCode(device.id), address: `http://${addresses[0] || hostname}:${port}` })
@@ -274,6 +298,7 @@ export async function startServer(options = {}) {
   server.headersTimeout = 15000
   async function listen(port) { await new Promise((done, reject) => { server.once('error', reject); server.listen(port, '0.0.0.0', () => { server.removeListener('error', reject); done() }) }) }
   try { await listen(options.port ?? Number(process.env.LANTERNFIN_HOME_PORT || 47820)) } catch (e) {
+    await catalog.close()
     store.close()
     if (lock) { await lock.close(); await unlink(lockFile) }
     throw e

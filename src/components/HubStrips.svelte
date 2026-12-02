@@ -8,6 +8,9 @@
     HUB_STRIPS_EVENT,
   } from "@/scripts/lib/app-settings.js"
   import ContinueWatching from "./ContinueWatching.svelte"
+  import HomeBecauseWatched from './HomeBecauseWatched.svelte'
+  import { homeHosted } from '@/scripts/lib/home-client'
+  let hosted = $state(undefined)
   import BecauseWatchedStrip from "./BecauseWatchedStrip.svelte"
   import FavoritesStrip from "./FavoritesStrip.svelte"
   import WatchlistStrip from "./WatchlistStrip.svelte"
@@ -16,6 +19,7 @@
   let strips = $state(getHubStrips())
 
   onMount(() => {
+    hosted = homeHosted()
     const onChanged = () => { strips = getHubStrips() }
     document.addEventListener(HUB_STRIPS_EVENT, onChanged)
     return () => document.removeEventListener(HUB_STRIPS_EVENT, onChanged)
@@ -26,7 +30,7 @@
   {#if strip.type === "continue-watching"}
     <ContinueWatching />
   {:else if strip.type === "because-watched"}
-    <BecauseWatchedStrip />
+    {#if hosted === true}<HomeBecauseWatched />{:else if hosted === false}<BecauseWatchedStrip />{/if}
   {:else if strip.type === "favorites"}
     <FavoritesStrip kind={strip.kind} />
   {:else if strip.type === "watchlist"}

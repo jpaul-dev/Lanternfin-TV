@@ -20,6 +20,14 @@ To sign a TV in, open **Settings → Manage home connection → Get TV pairing c
 
 A fresh installation serves a pairing screen on the home network. The household database holds shared source credentials on the host computer. Enrolled devices can receive these credentials to play directly. Profile PINs protect profile access inside the household. Set up public access only if you intend to issue remote browser invites.
 
+## Catalog coverage and suggestions
+
+In a signed-in Home browser, open **Settings → Catalog coverage** and choose a shared source. The setup wizard also links to the report after checking Home status. The report shows counts and percentages for synopsis, explicit genre, cast, director and release year. An online M3U playlist contributes identifiable movies and episode entries. Unclassified entries and live channels are excluded.
+
+Home reads the configured provider’s catalog on demand, checks for updates after a day, and keeps the last complete index on the Home computer if a refresh fails. Opening an Xtream movie or series detail page in Home can fill missing metadata. **Refresh catalog** requests an earlier update. The local index contains descriptive fields, and uses no TMDB key or external recommendation service.
+
+The **Because you watched** row on the Home dashboard uses the selected viewer’s progress for the active Xtream source. Completed titles and substantial partial views can seed it. It groups episode progress by series, skips started titles and hidden categories, and explains each pick using shared credits, genres, synopsis terms or provider categories. A profile with insufficient history or matches gets an empty-state message. Standalone apps keep their existing browsing experience.
+
 ## Start and stop
 
 Install Node.js 24 and pnpm, then run `pnpm install` in the repository once. On Windows, double-click `start.bat`. On macOS or Linux, run `./start.sh` (or `sh start.sh`). The first start builds the web app. The launcher opens the local portal with a sign-in link and prints the link and an eight-digit code.

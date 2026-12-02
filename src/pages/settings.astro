@@ -160,6 +160,11 @@ const navStructure: NavSection[] = [
       <section class="rounded-2xl border border-line bg-surface p-5 mb-4">
         <h2 class="text-xl font-semibold">Lanternfin Home</h2>
         <p class="mt-2 text-fg-3">One library across your home. Share accounts and continue watching on your other screens.</p>
+        <a hidden id="home-catalog-report" class="btn mt-4" href="/catalog-coverage/">Catalog coverage</a>
+        <script>
+          import { homeHosted } from '@/scripts/lib/home-client'
+          if (homeHosted()) document.getElementById('home-catalog-report')?.removeAttribute('hidden')
+        </script>
         <button id="open-lanternfin-home" class="btn-primary mt-4">Manage home connection</button>
       </section>
 

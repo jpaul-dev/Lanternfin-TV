@@ -68,7 +68,9 @@ const provider = createServer(async (req, res) => {
     : action === 'get_vod_categories' ? [{ category_id: '1', category_name: 'Test movies' }]
     : liveTest && action === 'get_live_categories' ? [{category_id:'1',category_name:'Live tests'}]
     : liveTest && action === 'get_live_streams' ? [43,44,45].map(id=>({stream_id:id,name:'Test channel '+id,category_id:'1',stream_type:'live'}))
-    : action === 'get_vod_streams' ? [movie]
+    : action === 'get_vod_streams' ? [movie,
+      {stream_id:49,name:'Lantern at Sea',director:'A. Shore',category_id:'1'},
+      {stream_id:50,name:'Northern Lights',director:'A. Shore',category_id:'1'}]
     : action === 'get_vod_info' ? { info: { name: movie.name, plot: 'A local fixture for testing household playback.', duration_secs: 120 }, movie_data: movie }
     : []
   res.end(JSON.stringify(data))
@@ -80,6 +82,8 @@ const app = await startServer({ dataDir, port: 0, mdns: false, runtime: false, w
 const source = { type: 'xtream', title: 'Home test library', serverUrl: `http://${ip}:${provider.address().port}`, username: 'fixture', password: 'test-only', liveContainer: 'm3u8' }
 const key = sourceKey(source), sourceRow = `source/${key}`, progressRow = `progress/${key}/vod/42`
 app.store.sync([{ key: sourceRow, value: source, base: 0, op: 'fixture-source' }, { key: progressRow, value: { position: 15, duration: 120, completed: false, name: 'Home sync test movie' }, base: 0, op: 'fixture-progress' }])
+app.store.sync([{key:`progress/${key}/vod/49`,value:{position:600,duration:600,completed:true,name:'Lantern at Sea'},base:0,op:'fixture-recommendation-seed'}])
+app.store.createViewer('Fresh profile')
 const base = `http://127.0.0.1:${app.server.address().port}`
 const browser = process.env.LANTERNFIN_TEST_BROWSER === 'webkit' ? await webkit.launch() : await chromium.launch({ channel: process.env.LANTERNFIN_TEST_BROWSER || 'msedge', headless: true })
 const errors = []
@@ -107,6 +111,15 @@ async function checkHousehold() {
   await tab.goto(base + '/_home/join#' + app.store.invite)
   await tab.waitForURL(base + '/')
   assert.equal(app.store.devices().length, 2)
+  await tab.getByRole('heading',{name:'Because you watched Lantern at Sea'}).waitFor()
+  await tab.getByRole('link',{name:/Northern Lights.*Also directed by A. Shore/}).waitFor()
+  await tab.goto(base+'/viewers/')
+  await tab.getByRole('button',{name:'Fresh profile',exact:true}).click()
+  await tab.getByText('Watch a movie or an episode in this profile to get suggestions.').waitFor()
+  assert.equal(await tab.getByRole('heading',{name:'Because you watched Lantern at Sea'}).count(),0)
+  await tab.getByRole('link',{name:'Catalog coverage',exact:true}).click()
+  await tab.getByRole('region',{name:'Movies coverage'}).waitFor()
+  assert.match(await tab.getByRole('region',{name:'Movies coverage'}).innerText(),/Director\s+2 · 67%/)
   await tab.close()
   // Updating one title reaches a second live browser without replacing its account ID.
   const row = app.store.snapshot().rows.find(r => r.key === progressRow)
@@ -372,7 +385,7 @@ async function checkHousehold() {
     await b.waitForFunction(width => {
       const names = [...document.querySelectorAll('.viewer-name')]
       const household = names.find(n=>n.textContent==='Household')
-      return innerWidth === width && names.length === 2 && names.every(n=>n.scrollWidth <= n.clientWidth + 1)
+      return innerWidth === width && names.length === 3 && names.every(n=>n.scrollWidth <= n.clientWidth + 1)
         && document.documentElement.scrollWidth <= width && household
         && household.clientHeight < parseFloat(getComputedStyle(household).lineHeight) * 1.5
     }, width, {timeout:5000})

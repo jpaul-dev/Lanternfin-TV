@@ -1,3 +1,4 @@
+import { rememberProviderDetails } from "@/scripts/lib/home-catalog"
 // @ts-nocheck - migrated to TS shell; strict typing pending follow-up
 // Series detail page (route: /series/detail?id=<series_id>).
 // Cache-driven on first paint so it works offline once a series has been
@@ -2285,6 +2286,7 @@ async function boot() {
       if (!r.ok) throw new Error(await r.text())
       const data = await r.json()
       setCached(active._id, `series_info_${seriesId}`, data, SERIES_INFO_TTL_MS)
+      rememberProviderDetails(active, "series", seriesId, data)
       if (enrichRequestIdForThisBoot === enrichRequestId) {
         applySeriesInfo(data)
         // applySeriesInfo rebuilds meta text and episode rows, wiping the merge; reassert it.

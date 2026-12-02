@@ -193,6 +193,12 @@ document.addEventListener('click', async event => {
     try {
       const data = await api('home', { action: target.dataset.home })
       result.textContent = data.running ? 'Home is running at ' + data.address : 'Home is stopped.'
+      if (data.running && data.address) {
+        const coverage = document.createElement('a')
+        coverage.className = 'secondary'; coverage.target = '_blank'; coverage.rel = 'noopener noreferrer'
+        coverage.href = new URL('/catalog-coverage/', data.link || data.address).href; coverage.textContent = 'Catalog coverage'
+        result.append(document.createElement('br'), coverage)
+      }
       if (data.link) {
         const open = document.createElement('a')
         open.className = 'secondary'; open.target = '_blank'; open.rel = 'noopener noreferrer'; open.href = data.link; open.textContent = 'Open Home'
