@@ -41,7 +41,7 @@ android {
         // and version sequence so switching installers doesn't require deleting data.
         val isTvBuild = (System.getenv("XTREAM_TV_BUILD") ?: "").lowercase(Locale.ROOT) in listOf("1", "true", "yes")
         manifestPlaceholders["leanbackRequired"] = if (isTvBuild) "true" else "false"
-        val alphaVersionCodeOffset = 500
+        val alphaVersionCodeOffset = 501
         versionCode = (versionCode ?: 0) + alphaVersionCodeOffset
 
         // Lets CI (beta builds) assign a versionCode ahead of the sync-version pin.

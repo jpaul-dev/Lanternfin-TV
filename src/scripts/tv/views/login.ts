@@ -233,7 +233,7 @@ const view: TvView = {
     let passwordVisible = false
     let busy = false
     let destroyed = false
-    let cancelAllowed = false
+
     let pendingMirrors: ParsedXtreamCandidate[] = []
 
     function paintMethodButtons(): void {
@@ -293,7 +293,7 @@ const view: TvView = {
       ]) {
         el.disabled = next
       }
-      refs.cancelBtn.disabled = next || !cancelAllowed
+      refs.cancelBtn.disabled = next
     }
 
     function updateMirrorHint(): void {
@@ -432,13 +432,7 @@ const view: TvView = {
       if (busy) return
       const entries = await getEntries()
       if (entries.length) history.back()
-    }
-
-    async function initCancelAvailability(): Promise<void> {
-      const entries = await getEntries()
-      if (destroyed) return
-      cancelAllowed = entries.length > 0
-      refs.cancelBtn.disabled = !cancelAllowed
+      else await navigate("/tv", { history: "replace" })
     }
 
     function onLocaleChanged(): void {
@@ -458,7 +452,7 @@ const view: TvView = {
     document.addEventListener(LOCALE_EVENT, onLocaleChanged)
 
     paintMethodButtons()
-    void initCancelAvailability()
+    refs.cancelBtn.disabled = false
 
     return () => {
       destroyed = true

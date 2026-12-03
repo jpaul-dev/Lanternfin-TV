@@ -781,7 +781,7 @@ class PipBridge(private val activity: TauriActivity) {
 // Receiver auto-discovery via mDNS/DNS-SD. Advertise runs on a receiving device,
 // startDiscovery/drainDiscovered on a sender looking for one. NsdManager only
 // allows one resolveService in flight, so found services queue and resolve one at a time.
-class NsdBridge(private val activity: TauriActivity) {
+class NsdBridge(private val activity: TauriActivity, private val homeDiscovery: Boolean = false) {
   companion object {
     private const val TAG = "AndroidNsd"
     private const val SERVICE_TYPE = "_xtream-recv._tcp."
@@ -890,7 +890,10 @@ class NsdBridge(private val activity: TauriActivity) {
         }
         override fun onServiceFound(info: NsdServiceInfo) {
           if (info.serviceName == advertisedServiceName || info.serviceName == requestedServiceName) return
-          enqueueResolve(manager, info)
+          if (homeDiscovery && !info.serviceName.startsWith("Lanternfin Home", ignoreCase = true)) return
+          synchronized(lock) {
+            if (discoveryListener === this) enqueueResolve(manager, info)
+          }
         }
         override fun onServiceLost(info: NsdServiceInfo) {
           Log.d(TAG, "service lost: ${info.serviceName}")
@@ -908,7 +911,8 @@ class NsdBridge(private val activity: TauriActivity) {
       }
       discoveryListener = listener
       try {
-        manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+        val type = if (homeDiscovery) "_http._tcp." else SERVICE_TYPE
+        manager.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
       } catch (error: Throwable) {
         Log.w(TAG, "discoverServices threw", error)
         discoveryListener = null
@@ -988,6 +992,7 @@ class NsdBridge(private val activity: TauriActivity) {
   }
 
   private fun addResolved(info: NsdServiceInfo) {
+    if (homeDiscovery && readTxtAttribute(info, "app") != "lanternfin") return
     val hosts = resolvedHostAddresses(info)
     if (hosts.isEmpty()) return
     val host = hosts.first()
@@ -2060,6 +2065,7 @@ class MainActivity : TauriActivity() {
 
   // Cached so onDestroy() can unregister/stop NSD listeners.
   private var nsdBridge: NsdBridge? = null
+  private var homeDiscoveryBridge: NsdBridge? = null
 
   // Cached so onDestroy() can cancel the cast media notification + release its session.
   private var castMediaBridge: CastMediaBridge? = null
@@ -2265,6 +2271,13 @@ class MainActivity : TauriActivity() {
     val nsd = NsdBridge(this)
     nsdBridge = nsd
     webView.addJavascriptInterface(nsd, "AndroidNsd")
+    val homeDiscovery = NsdBridge(this, homeDiscovery = true)
+    homeDiscoveryBridge = homeDiscovery
+    webView.addJavascriptInterface(object {
+      @JavascriptInterface fun start() = homeDiscovery.startDiscovery()
+      @JavascriptInterface fun drain() = homeDiscovery.drainDiscovered()
+      @JavascriptInterface fun stop() = homeDiscovery.stopDiscovery()
+    }, "AndroidHomeDiscovery")
     webView.addJavascriptInterface(ReceiverKeepAliveBridge(this), "AndroidReceiverKeepAlive")
     val receiverWake = ReceiverWakeBridge(this)
     webView.addJavascriptInterface(receiverWake, "AndroidReceiverWake")
@@ -2432,6 +2445,7 @@ class MainActivity : TauriActivity() {
     EventQueue.pushListener = null
     snifferBridge?.activityDestroyed()
     nsdBridge?.activityDestroyed()
+    homeDiscoveryBridge?.activityDestroyed()
     castMediaBridge?.activityDestroyed()
     if (isFinishing && receiverModeActive) {
       receiverModeActive = false

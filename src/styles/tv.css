@@ -1,5 +1,26 @@
 /* TV-only rules for /tv/*: root type scale, overscan padding, focus ring, keepFocusedInView transform. */
 
+#tv-nav:not([data-library]) { display: none; }
+
+.tv-welcome {
+  height: 100%;
+  overflow: auto;
+  display: grid;
+  align-items: safe center;
+  padding: 2rem 8%;
+  background: radial-gradient(ellipse at 90% 15%, rgb(39 103 70 / .27), transparent 65%);
+}
+.tv-welcome-copy { max-width: 39rem; margin-block: auto; }
+.tv-welcome-brand { display: flex; align-items: center; gap: .7rem; font-weight: 650; }
+.tv-welcome-brand img { width: 2.4rem; height: 2.4rem; }
+.tv-welcome h1 { margin: 1.3rem 0 .7rem; font-size: 3rem; font-weight: 700; line-height: 1.1; }
+.tv-welcome p { max-width: 32rem; color: var(--color-fg-2); line-height: 1.5; }
+.tv-welcome-actions { display: flex; flex-wrap: wrap; gap: .85rem; margin: 1.6rem 0 .5rem; }
+.tv-welcome-actions > * { padding: .7rem 1.1rem; border: 1px solid currentColor; border-radius: .65rem; }
+.tv-welcome-actions button { color: #102019; background: #9ce7b5; border-color: transparent; font-weight: 650; }
+.tv-welcome-actions > :focus { outline: .15rem solid currentColor; outline-offset: .18rem; }
+.tv-welcome-actions button:focus { outline-color: #eefbf2; }
+
 /* Design canvas is 60rem x 33.75rem; root font size scales that canvas to fill the viewport. */
 html[data-tv-ui] {
   font-size: max(12px, calc(min(100vw / 60, 100vh / 33.75) * var(--xt-font-scale, 1)));

@@ -3,6 +3,8 @@ import { homeAddress, homeEnabled, homeRequest, saveHomeSession } from './home-c
 import { openHomeSettings } from './home-ui'
 
 type Request = {id:string;key:string;url:string;local:string;expires:number}
+type Discovery = { start(): void; drain(): string; stop(): void }
+const defaultAddress = 'http://lanternfin.local:47820'
 
 export function openTVHomeSignin(platform:string) {
   if (homeEnabled()) { openHomeSettings(); return }
@@ -13,6 +15,7 @@ export function openTVHomeSignin(platform:string) {
   dialog.innerHTML = `<h2 id="lf-tv-signin-title">Sign in with Home</h2><p data-message role="status"></p>
   <div data-qr role="img" aria-label="Scan with your phone camera" hidden></div>
   <button data-local hidden>Use local Home address</button><button data-retry hidden>Get a new QR code</button>
+  <div data-choices hidden></div>
   <div data-address-form hidden><label>Home address<input data-address autocomplete="off" spellcheck="false"></label><button data-go>Connect to Home</button></div>
   <div><button data-change>Change Home address</button><button data-manual>Use pairing code</button><button data-close>Close</button></div>`
   const q = <T extends HTMLElement>(name:string) => dialog.querySelector<T>('[data-'+name+']')!
@@ -21,7 +24,36 @@ export function openTVHomeSignin(platform:string) {
   let generation = 0, timer:ReturnType<typeof setTimeout> | undefined, current:Request | undefined, url = '', local = false
   const send = (base:string,path:string,data:unknown) => homeRequest('tv-signin/'+path,data,{url:base,token:'',homeId:''},6000)
   const release = (base:string,entry:Request,action:string) => send(base,action,{id:entry.id,key:entry.key}).catch(()=>{})
+  const discovery = (window as Window & { AndroidHomeDiscovery?: Discovery }).AndroidHomeDiscovery
+  let browsing = false
+  function stopDiscovery() {
+    if (browsing) {
+      browsing = false
+      try { discovery?.stop() } catch {}
+    }
+  }
+  async function findHomes(ticket: number): Promise<string[]> {
+    if (!discovery) return []
+    const homes = new Set<string>()
+    try {
+      discovery.start()
+      browsing = true
+      for (let i = 0; i < 8 && ticket === generation; i++) {
+        await new Promise(resolve => setTimeout(resolve, 250))
+        if (ticket !== generation) break
+        const results = JSON.parse(discovery.drain())
+        for (const item of results) {
+          if (typeof item.host !== 'string' || !/^\d+\.\d+\.\d+\.\d+$/.test(item.host) || !Number.isInteger(item.port)) continue
+          try { homes.add(homeAddress('http://' + item.host + ':' + item.port)) } catch {}
+        }
+      }
+    } catch {} finally { if (ticket === generation) stopDiscovery() }
+    return [...homes]
+  }
   function reset() {
+    stopDiscovery()
+    q('choices').hidden = true
+    q('choices').replaceChildren()
     generation++; clearTimeout(timer)
     if (current) void release(url,current,'cancel')
     current = undefined; q('qr').hidden = q('local').hidden = true
@@ -41,13 +73,30 @@ export function openTVHomeSignin(platform:string) {
   function terminal(message:string) {
     reset(); q('message').textContent = message; q('retry').hidden = false; q('retry').focus()
   }
-  async function start() {
+  async function start(discover = false) {
     reset()
     const ticket = generation
     q('retry').hidden = q('address-form').hidden = true
     q('message').textContent = 'Looking for Lanternfin Home…'
     try {
       url = homeAddress(q<HTMLInputElement>('address').value)
+      if (discover && url === defaultAddress) {
+        const addresses = await findHomes(ticket)
+        if (ticket !== generation) return
+        if (addresses.length > 1) {
+          q('message').textContent = 'Choose the Home computer you want to sign in to.'
+          for (const address of addresses) {
+            const button = document.createElement('button')
+            button.textContent = new URL(address).host
+            button.onclick = () => { q<HTMLInputElement>('address').value = address; void start() }
+            q('choices').appendChild(button)
+          }
+          q('choices').hidden = false
+          q('choices').querySelector('button')?.focus()
+          return
+        }
+        if (addresses.length) url = addresses[0]
+      }
       const base = url
       const entry:Request = await send(base,'start',{platform})
       if (!/^[\w-]{43}$/.test(entry.id) || !/^[\w-]{43}$/.test(entry.key) || !Number.isFinite(entry.expires)) throw Error()
@@ -84,9 +133,10 @@ export function openTVHomeSignin(platform:string) {
       q('address-form').hidden = false; q<HTMLInputElement>('address').focus()
     }
   }
-  q<HTMLInputElement>('address').value = 'http://lanternfin.local:47820'
+  q<HTMLInputElement>('address').value = defaultAddress
   q('change').onclick = () => {reset(); q('retry').hidden = true; q('message').textContent = 'Enter the address shown by your Home launcher.'; q('address-form').hidden = false; q('address').focus()}
-  q('go').onclick = q('retry').onclick = () => void start()
+  q('go').onclick = () => void start()
+  q('retry').onclick = () => void start(true)
   q('local').onclick = () => {local = !local; showQR()}
   q('manual').onclick = () => {close(); openHomeSettings()}
   q('close').onclick = close
@@ -99,5 +149,5 @@ export function openTVHomeSignin(platform:string) {
     const controls = Array.from(dialog.querySelectorAll<HTMLElement>('input,button')).filter(el=>!el.closest('[hidden]'))
     e.preventDefault(); controls[Math.min(controls.length-1,Math.max(0,controls.indexOf(document.activeElement as HTMLElement)+direction))]?.focus()
   })
-  dialog.showModal(); q('close').focus(); void start()
+  dialog.showModal(); q('close').focus(); void start(true)
 }
