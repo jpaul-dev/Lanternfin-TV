@@ -40,7 +40,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: lanternfin-web-${{ github.sha }}
-          path: dist/
+          path: dist/app/
           if-no-files-found: error
           retention-days: 14
 

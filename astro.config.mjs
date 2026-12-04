@@ -7,6 +7,8 @@ import svelte from "@astrojs/svelte"
 const hmrHost = process.env.XTREAM_HMR_HOST
 
 export default defineConfig({
+  // Astro clears its output before building. Home serves the sibling dist/home while running.
+  outDir: "./dist/app",
   vite: {
     plugins: [tailwindcss(), optimizeTablerIconsImport()],
     server: {
