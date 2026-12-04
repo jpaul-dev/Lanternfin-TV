@@ -2248,7 +2248,7 @@ async function mountEmbeddedPlayer(backend, opts) {
     if (!lastPlayContext?.started) return
     const mediaEl = vjs.getMediaElement?.() ?? getPlayerWrap()?.querySelector("video")
     // The browser fires pause right before ended - don't record that as a user pause.
-    if (mediaEl?.ended) return
+    if (mediaEl?.ended || mediaEl?.error || mediaEl?.readyState === 0) return
     pausedWasLive = !catchupSession
     pausedAtAbsUtcMs = catchupSession
       ? catchupSession.timelineStartUtcMs + (vjs.currentTime() || 0) * 1000
@@ -2329,6 +2329,7 @@ async function mountEmbeddedPlayer(backend, opts) {
           vjs.reset?.()
           vjs.src({
             src: ctx.src,
+            title: ctx.name,
             type: ctx.mime || "application/x-mpegURL",
             isLive: ctx.isLive ?? true,
             preferNativeHls: isNativeHlsFallbackChannel(ctx.streamId),
@@ -3032,6 +3033,7 @@ function performStallRetune(trigger) {
     vjs.reset?.()
     vjs.src({
       src: ctx.src,
+      title: ctx.name,
       type: ctx.mime || "application/x-mpegURL",
       isLive: ctx.isLive ?? true,
       preferNativeHls: isNativeHlsFallbackChannel(ctx.streamId),
@@ -3044,7 +3046,19 @@ function performStallRetune(trigger) {
 
 function armStallSentinel() {
   if (stallSentinel) clearTimeout(stallSentinel)
-  stallSentinel = setTimeout(() => performStallRetune("stall-sentinel"), STALL_AUTO_TUNE_MS)
+  const seq = playSeq
+  const media = vjs?.getMediaElement?.()
+  const at = media?.currentTime
+  stallSentinel = setTimeout(() => {
+    stallSentinel = null
+    if (seq !== playSeq || media !== vjs?.getMediaElement?.()) return
+    if (media && (media.paused && lastPlayContext?.started || Math.abs(media.currentTime - at) > 0.25)) {
+      if (!media.paused && media.readyState < 3) armStallSentinel()
+      else hideBufferingChip()
+      return
+    }
+    performStallRetune("stall-sentinel")
+  }, STALL_AUTO_TUNE_MS)
 }
 
 function clearStallSentinel() {
@@ -4229,6 +4243,7 @@ async function play(streamId, name, reason = "user") {
   try {
     player.src({
       src: mountSrc,
+      title: name,
       type: mountMime,
       drm: audioProxied ? null : channelDrm,
       preferNativeHls: isNativeHlsFallbackChannel(streamId),
@@ -4666,6 +4681,7 @@ async function playCatchup(channel, opts) {
   player.one?.("ended", catchupEndedHandler)
   player.src({
     src: resolution.src,
+    title: opts?.title || channel.name,
     type: mime,
     isLive: false,
     durationSeconds: timelineSpanSeconds,

@@ -1,3 +1,4 @@
+import { rememberProviderDetails } from "@/scripts/lib/home-catalog"
 // @ts-nocheck - migrated to TS shell; strict typing pending follow-up
 // Series detail page (route: /series/detail?id=<series_id>).
 // Cache-driven on first paint so it works offline once a series has been
@@ -1377,6 +1378,7 @@ async function openDisplayModeDialog() {
 
 function progressExtrasFor(ep) {
   return {
+    extension: ep.container_extension || "mp4",
     seriesId: series?.id ?? null,
     season: ep.season ?? currentSeason ?? null,
     episodeNum: ep.episode_num ?? null,
@@ -1858,6 +1860,8 @@ let upNextEl = null
 let upNextTimer = null
 let upNextKeyHandler = null
 let upNextActive = false
+let upNextLayout = null
+let upNextFocus = null
 
 function findNextEpisode(currentEp) {
   if (!episodesByKey || !currentEp) return null
@@ -1884,12 +1888,17 @@ function dismissUpNext() {
     upNextTimer = null
   }
   if (upNextKeyHandler) {
-    document.removeEventListener("keydown", upNextKeyHandler, true)
+    window.removeEventListener("keydown", upNextKeyHandler, true)
     upNextKeyHandler = null
   }
   if (upNextEl) {
+    upNextLayout?.disconnect()
+    upNextLayout = null
+    upNextEl.parentElement?.classList.remove("lf-up-next-compact")
     upNextEl.remove()
     upNextEl = null
+    if (upNextFocus?.isConnected) upNextFocus.focus({preventScroll:true})
+    upNextFocus = null
   }
   upNextActive = false
 }
@@ -1898,8 +1907,8 @@ function getUpNextHost() {
   // Prefer the Video.js root element so the card travels with the player
   // into fullscreen. Fall back to the outer wrap if Video.js hasn't mounted
   // yet (e.g. user hit the Restart-from-beginning path).
-  const vjsRoot = vjs?.el?.()
-  return vjsRoot || playerWrap || null
+  const root = vjs?.el?.() || playerWrap
+  return root?.querySelector(".art-video-player") || root || null
 }
 
 function showUpNextOverlay(next) {
@@ -1914,7 +1923,7 @@ function showUpNextOverlay(next) {
 
   upNextEl = document.createElement("div")
   upNextEl.className =
-    "up-next-card absolute right-3 bottom-3 z-30 max-w-sm w-[min(22rem,calc(100%-1.5rem))] " +
+    "up-next-card absolute right-3 max-w-sm " +
     "rounded-2xl border border-line bg-surface/95 backdrop-blur-md shadow-2xl " +
     "p-4 flex flex-col gap-3 ring-1 ring-accent/30"
   upNextEl.setAttribute("role", "dialog")
@@ -1978,7 +1987,24 @@ function showUpNextOverlay(next) {
   upNextEl.appendChild(actions)
 
   if (host === playerWrap) host.classList.add("relative")
+  upNextFocus = document.activeElement
   host.appendChild(upNextEl)
+  const controls = Array.from(host.querySelectorAll(".shaka-bottom-controls, .lf-transport, .art-bottom > .art-progress, .art-controls, .vjs-control-bar"))
+  function placeCard() {
+    if (!upNextEl) return
+    const bottom = host.getBoundingClientRect().bottom
+    const inset = Math.max(12,...controls.filter(el=>el.offsetHeight>0).map(el=>bottom-el.getBoundingClientRect().top+12))
+    const compact = host.clientHeight < upNextEl.scrollHeight + inset + 52
+    host.classList.toggle("lf-up-next-compact",compact)
+    upNextEl.style.bottom = (compact ? 8 : inset) + "px"
+  }
+  placeCard()
+  if (typeof ResizeObserver !== "undefined") {
+    upNextLayout = new ResizeObserver(placeCard)
+    upNextLayout.observe(host)
+    for (const control of controls) upNextLayout.observe(control)
+  }
+  playNowBtn.focus({preventScroll:true})
 
   let remaining = UPNEXT_SECONDS
   const tick = () => {
@@ -2002,15 +2028,16 @@ function showUpNextOverlay(next) {
 
   upNextKeyHandler = (event) => {
     if (event.ctrlKey || event.altKey || event.metaKey) return
-    if (event.key === "Enter") {
-      event.preventDefault()
-      playNowBtn.click()
-      return
-    }
-    // Any other key cancels - matches Plex/Netflix UX.
-    dismissUpNext()
+    if (["ArrowLeft","ArrowRight","Tab"].includes(event.key)) {
+      (document.activeElement === playNowBtn ? skipBtn : playNowBtn).focus()
+    } else if (event.key === "Enter" || event.key === " ") {
+      if (!event.repeat) (document.activeElement === skipBtn ? skipBtn : playNowBtn).click()
+    } else if (event.key === "Escape" || event.key === "Backspace") dismissUpNext()
+    else return
+    event.preventDefault()
+    event.stopImmediatePropagation()
   }
-  document.addEventListener("keydown", upNextKeyHandler, true)
+  window.addEventListener("keydown", upNextKeyHandler, true)
 }
 
 // ----------------------------
@@ -2284,6 +2311,7 @@ async function boot() {
       if (!r.ok) throw new Error(await r.text())
       const data = await r.json()
       setCached(active._id, `series_info_${seriesId}`, data, SERIES_INFO_TTL_MS)
+      rememberProviderDetails(active, "series", seriesId, data)
       if (enrichRequestIdForThisBoot === enrichRequestId) {
         applySeriesInfo(data)
         // applySeriesInfo rebuilds meta text and episode rows, wiping the merge; reassert it.

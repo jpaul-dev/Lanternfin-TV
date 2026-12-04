@@ -115,9 +115,8 @@ function mountNavPlaylistDialog(): void {
 function isNavigableElement(elem: Element): boolean {
   const fullscreenEl = document.fullscreenElement
   if (fullscreenEl && !fullscreenEl.contains(elem)) return false
-  if (elem.closest("[inert]")) return false
-  const rect = elem.getBoundingClientRect()
-  if (rect.right <= 0 || rect.bottom <= 0) return false
+  // A control above the viewport can be the next Up target in a scrolled menu.
+  if (elem.closest("[inert], [hidden]") || elem.matches(":disabled") || !elem.getClientRects().length) return false
   if (getComputedStyle(elem).visibility !== "visible") return false
   return true
 }
@@ -396,6 +395,9 @@ function mountFocusMemory(): void {
 }
 
 export function bootTvShell(): void {
+  // TvLayout has its own bootstrap; the classic Layout script never runs here.
+  void import("@/scripts/lib/phone-companion").then(({ restorePhoneCompanion }) => restorePhoneCompanion())
+    .catch(() => console.warn("[companion] Could not restart the local phone companion"))
   void initI18n()
   mountBackHandler()
   mountTvInputGuard()

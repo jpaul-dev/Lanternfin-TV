@@ -20,7 +20,7 @@ const APPX_SHA256 = "fbcfbc9ed5c1777946b0dad7a5813377960a134e9907d3e0669804d273d
 const APPX_FILENAME = "Microsoft.HEVCVideoExtension.appxbundle"
 const STORE_URL = "ms-windows-store://pdp/?productid=9N4WGH0Z6VHQ"
 const GITHUB_RELEASES_URL =
-  "https://github.com/infinitel8p/Extreme-InfiniTV/releases/latest"
+  "https://github.com/jpaul-dev/Lanternfin-TV/releases/latest"
 
 let inFlight = false
 

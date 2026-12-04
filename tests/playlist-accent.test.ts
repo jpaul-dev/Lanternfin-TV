@@ -46,9 +46,10 @@ vi.mock("@/scripts/lib/creds.js", () => ({
 }))
 
 vi.mock("@/scripts/lib/app-settings.js", () => {
-  const presets = ["fuchsia", "rose", "ember", "emerald", "cyan", "blue", "violet"]
+  const presets = ["lanternfin", "fuchsia", "rose", "ember", "emerald", "cyan", "blue", "violet"]
   return {
     ACCENT_PRESETS: presets,
+    DEFAULT_ACCENT: "lanternfin",
     ACCENT_EVENT: "xt:accent-changed",
     getAccent: () => globalAccent,
     resolveAccentForDisplay: (accentId: string) => {
@@ -61,7 +62,7 @@ vi.mock("@/scripts/lib/app-settings.js", () => {
   }
 })
 
-const PRESETS = ["fuchsia", "rose", "ember", "emerald", "cyan", "blue", "violet"]
+const PRESETS = ["lanternfin", "fuchsia", "rose", "ember", "emerald", "cyan", "blue", "violet"]
 
 import { resolveEffectiveAccent, applyEffectiveAccent } from "@/scripts/lib/playlist-accent.ts"
 
@@ -83,7 +84,7 @@ describe("resolveEffectiveAccent (pure)", () => {
 describe("applyEffectiveAccent", () => {
   beforeEach(() => {
     activeEntry = null
-    globalAccent = "fuchsia"
+    globalAccent = "lanternfin"
   })
 
   it("applies the active playlist's override and caches it", async () => {
@@ -110,10 +111,10 @@ describe("applyEffectiveAccent", () => {
     expect(localStorage.getItem("xt_accent_active")).toBeNull()
   })
 
-  it("removes data-accent entirely when the effective accent is fuchsia (the default)", async () => {
+  it("removes data-accent entirely when the effective accent is Lanternfin green (the default)", async () => {
     document.documentElement.setAttribute("data-accent", "blue")
     activeEntry = null
-    globalAccent = "fuchsia"
+    globalAccent = "lanternfin"
     await applyEffectiveAccent()
     expect(document.documentElement.hasAttribute("data-accent")).toBe(false)
   })
@@ -122,7 +123,7 @@ describe("applyEffectiveAccent", () => {
     activeEntry = { accent: "fuchsia" }
     globalAccent = "blue"
     await applyEffectiveAccent()
-    expect(document.documentElement.hasAttribute("data-accent")).toBe(false)
+    expect(document.documentElement.getAttribute("data-accent")).toBe("fuchsia")
     expect(localStorage.getItem("xt_accent_active")).toBe("fuchsia")
   })
 
@@ -137,7 +138,7 @@ describe("applyEffectiveAccent", () => {
     activeEntry = null
     globalAccent = "random"
     await applyEffectiveAccent()
-    expect(PRESETS).toContain(document.documentElement.getAttribute("data-accent"))
+    expect(PRESETS).toContain(document.documentElement.getAttribute("data-accent") || "lanternfin")
   })
 
   it("lets a valid per-playlist override win over a random global accent", async () => {

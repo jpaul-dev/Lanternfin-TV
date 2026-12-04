@@ -1,6 +1,8 @@
 // Mounts the per-route view module into #tv-main's [data-tv-view-root] on every astro:page-load, tearing the previous one down on astro:before-swap.
 
 import { releaseCachedImages } from "@/scripts/lib/img-cache.ts"
+import { getEntries } from "@/scripts/lib/creds.js"
+import { homeEnabled } from "@/scripts/lib/home-client"
 import { beginNavigationTransition, endNavigationTransition } from "@/scripts/tv/motion"
 
 export const TV_VIEW_MOUNTED_EVENT = "xt:tv-view-mounted"
@@ -21,6 +23,7 @@ export interface TvView {
 type ViewLoader = () => Promise<{ default: TvView }>
 
 const VIEW_LOADERS: Record<string, ViewLoader> = {
+  welcome: () => import("./views/welcome"),
   home: () => import("./views/home"),
   live: () => import("./views/live"),
   movies: () => import("./views/movies"),
@@ -151,7 +154,7 @@ function currentMainAndRoot(): { main: HTMLElement; root: HTMLElement; view: str
 function prepaintCurrentView(): void {
   releasePendingPrepaint()
   const target = currentMainAndRoot()
-  if (!target) return
+  if (!target || !document.getElementById("tv-nav")?.hasAttribute("data-library")) return
   const resolvedView = resolvedViewModules.get(target.view)
   if (!resolvedView?.prepaint) return
   const painted = resolvedView.prepaint(target.root, new URL(location.href))
@@ -163,22 +166,25 @@ function prepaintCurrentView(): void {
 async function mountCurrentView(): Promise<void> {
   const target = currentMainAndRoot()
   if (!target) return
-  const loader = VIEW_LOADERS[target.view]
-  if (!loader) return
   const mountGeneration = generation
-  // Snapshot before the await: a Back press mid-import already moved location on.
   const url = new URL(location.href)
+  const hasLibrary = homeEnabled() || (await getEntries()).length > 0
+  if (mountGeneration !== generation) return
+  document.getElementById("tv-nav")?.toggleAttribute("data-library", hasLibrary)
+  const view = hasLibrary || target.view === "login" ? target.view : "welcome"
+  const loader = VIEW_LOADERS[view]
+  if (!loader) return
   const module = await loader()
-  resolvedViewModules.set(target.view, module.default)
+  resolvedViewModules.set(view, module.default)
   if (mountGeneration !== generation) {
     releasePendingPrepaint()
     return
   }
   prepaintedViewName = null
-  currentTeardown = module.default.mount(target.root, { view: target.view, url })
+  currentTeardown = module.default.mount(target.root, { view, url })
   delete target.root.dataset.prepainted
-  document.dispatchEvent(new CustomEvent(TV_VIEW_MOUNTED_EVENT, { detail: { view: target.view, path: url.pathname } }))
-  warmViewModules()
+  document.dispatchEvent(new CustomEvent(TV_VIEW_MOUNTED_EVENT, { detail: { view, path: url.pathname } }))
+  if (hasLibrary) warmViewModules()
 }
 
 function preloadViewForHref(href: string): void {

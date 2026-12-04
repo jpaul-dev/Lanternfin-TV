@@ -157,6 +157,16 @@ const navStructure: NavSection[] = [
     </div>
 
     <div class="settings-stack flex-1 min-w-0">
+      <section class="rounded-2xl border border-line bg-surface p-5 mb-4">
+        <h2 class="text-xl font-semibold">Lanternfin Home</h2>
+        <p class="mt-2 text-fg-3">One library across your home. Share accounts and continue watching on your other screens.</p>
+        <a hidden id="home-catalog-report" class="btn mt-4" href="/catalog-coverage/">Catalog coverage</a>
+        <script>
+          import { homeHosted } from '@/scripts/lib/home-client'
+          if (homeHosted()) document.getElementById('home-catalog-report')?.removeAttribute('hidden')
+        </script>
+        <button id="open-lanternfin-home" class="btn-primary mt-4">Manage home connection</button>
+      </section>
 
     <div class="lg:sticky lg:top-0 lg:z-10 -mt-2 pt-2 pb-3">
       <div class="relative">
@@ -332,6 +342,9 @@ const navStructure: NavSection[] = [
                     role="radiogroup"
                     data-i18n-attr="aria-label:settings.accent.label"
                     aria-label="Accent color">
+                    <button type="button" role="radio" data-accent-value="lanternfin" aria-checked="false" data-i18n-attr="title:settings.accent.lanternfin;aria-label:settings.accent.lanternfin" title="Lanternfin" aria-label="Lanternfin" class="accent-btn btn group size-11 p-0" style="--swatch: var(--accent-swatch-lanternfin)">
+                      <span class="size-5 rounded-full bg-(--swatch) group-aria-checked:ring-2 group-aria-checked:ring-(--swatch) group-aria-checked:ring-offset-2 group-aria-checked:ring-offset-surface" aria-hidden="true"></span>
+                    </button>
                     <button type="button" role="radio" data-accent-value="fuchsia" aria-checked="false" data-i18n-attr="title:settings.accent.fuchsia;aria-label:settings.accent.fuchsia" title="Fuchsia" aria-label="Fuchsia" class="accent-btn btn group size-11 p-0" style="--swatch: var(--accent-swatch-fuchsia)">
                       <span class="size-5 rounded-full bg-(--swatch) group-aria-checked:ring-2 group-aria-checked:ring-(--swatch) group-aria-checked:ring-offset-2 group-aria-checked:ring-offset-surface" aria-hidden="true"></span>
                     </button>
@@ -452,7 +465,7 @@ const navStructure: NavSection[] = [
                       themeBtns[j].setAttribute("aria-checked", themeBtns[j].getAttribute("data-theme") === currentTheme ? "true" : "false");
                     }
                   }
-                  var currentAccent = localStorage.getItem("xt_accent") || "fuchsia";
+                  var currentAccent = localStorage.getItem("xt_accent") || "lanternfin";
                   var accentGroup = document.getElementById("settings-accent");
                   if (accentGroup) {
                     var accentBtns = accentGroup.querySelectorAll(".accent-btn");
@@ -511,12 +524,12 @@ const navStructure: NavSection[] = [
           </div>
           <div class="settings-rows">
 
-            <!-- Interface sounds: launch chime + D-pad navigation ticks -->
+            <!-- Optional remote and keyboard feedback -->
             <div id="card-ui-sounds" data-settings-item class="settings-row scroll-mt-6 lg:scroll-mt-20">
               <div class="settings-row__text">
                 <h3 data-i18n="settings.uiSounds.title" class="text-sm font-medium leading-snug">Interface sounds</h3>
                 <p data-i18n="settings.uiSounds.helperLong" class="text-xs text-fg-3">
-                  A soft chime when the app starts and gentle ticks when moving around with a remote or keyboard. Mouse and touch stay silent.
+                  Gentle feedback when navigating with a remote or keyboard.
                 </p>
               </div>
               <div class="settings-row__control">
@@ -2020,6 +2033,11 @@ const navStructure: NavSection[] = [
             </span>
           </summary>
           <div class="flex flex-col gap-5 px-5 sm:px-6 pb-5 sm:pb-6 pt-1 border-t border-line/60">
+
+            <div class="flex flex-col gap-2">
+              <span class="text-sm font-medium text-fg">QR Code Generator · Kazuhiko Arase</span>
+              <a href="/licenses/qrcode-generator-MIT.txt" class="text-xs text-accent underline">MIT license</a>
+            </div>
 
             <!-- FFmpeg -->
             <div class="flex flex-col gap-2">
@@ -3576,7 +3594,7 @@ const navStructure: NavSection[] = [
       const target = /** @type {HTMLElement} */ (event.target)
       const btn = target.closest(".accent-btn")
       if (!btn) return
-      setAccent(btn.dataset.accentValue || "fuchsia")
+      setAccent(btn.dataset.accentValue || "lanternfin")
       syncAccentButtons()
     })
     syncAccentButtons()
@@ -5821,3 +5839,8 @@ const navStructure: NavSection[] = [
     import "@/scripts/settings/play-on-tv-card.ts"
   </script>
 </Layout>
+
+<script>
+  import { openHomeSettings } from "@/scripts/lib/home-ui"
+  document.getElementById("open-lanternfin-home")?.addEventListener("click", openHomeSettings)
+</script>

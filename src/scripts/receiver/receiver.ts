@@ -5,7 +5,6 @@ import { getEffectiveReceiverDeviceName, getReceiverEngine, getReceiverId } from
 import { applyStreamHeaders } from "@/scripts/lib/stream-headers"
 import { validateCastDescriptor, type CastDescriptorV1 } from "@/scripts/lib/tv-cast-descriptor"
 import { t, initI18n } from "@/scripts/lib/i18n.js"
-import { suppressLaunchChime } from "@/scripts/lib/ui-sounds"
 import { log, redactUrl } from "@/scripts/lib/log.js"
 import { androidNativePlayerAvailable } from "@/scripts/lib/android-video-launcher.js"
 import { getActiveEntry } from "@/scripts/lib/creds.js"
@@ -23,7 +22,6 @@ import {
   type ReceiverEngine,
   type ReceiverEngineCallbacks,
   type ReceiverPlaybackState,
-  type ReceiverPlayOptions,
   type ReceiverStatePartial,
 } from "@/scripts/receiver/engines"
 import {
@@ -41,10 +39,6 @@ import {
 import { advertiseReceiver } from "@/scripts/lib/receiver-discovery.js"
 
 void initI18n()
-
-// Reaching the receiver screen already counts as the app being up, so a later
-// exit landing on /tv must not replay the boot chime.
-suppressLaunchChime()
 
 // Scopes MainActivity's onPause() WebView keep-resumed workaround to this page being visible,
 // instead of the whole app lifetime once receiver mode is enabled.
@@ -309,15 +303,7 @@ const androidNativeEngine = androidNativePlayerAvailable
 
 const engineRegistry: EngineRegistry = { embedded: embeddedEngine, native: androidNativeEngine }
 
-async function startWithEngine(
-  engine: ReceiverEngine,
-  descriptor: CastDescriptorV1,
-  playOptions?: ReceiverPlayOptions,
-): Promise<boolean> {
-  const started = await engine.play(descriptor, playOptions)
-  if (started) activeEngine = engine
-  return started
-}
+let startingEmbedded = false
 
 let lastPlayPayload: unknown = null
 let playInFlight = 0
@@ -397,10 +383,20 @@ async function onPlay(rawDescriptor: unknown): Promise<void> {
 
     const { started } = await playWithFallback(engineRegistry, descriptor, {
       preference: enginePreference,
-      start: startWithEngine,
-      onFallback: () => log.warn("[xt:receiver] native playback unavailable, falling back to embedded playback"),
+      start: async (candidate, source, playOptions) => {
+        if (generationAtStart !== playGeneration) return false
+        startingEmbedded = candidate === embeddedEngine && enginePreference === "auto" && !!androidNativeEngine &&
+          !source.drm && !source.timelineOffsetSeconds
+        try {
+          const started = await candidate.play(source, { ...playOptions, confirmPlayback: startingEmbedded })
+          if (generationAtStart !== playGeneration) { if (started) candidate.teardown(); return false }
+          if (started) activeEngine = candidate
+          return started
+        } finally { startingEmbedded = false }
+      },
+      onFallback: () => log.warn("[xt:receiver] switching playback engine after startup failure"),
     })
-    if (started) return
+    if (started || generationAtStart !== playGeneration) return
 
     log.error("[xt:receiver] no engine could start playback")
     reportState({ state: "error", error: "player-unavailable", positionSeconds: 0 })
@@ -421,6 +417,7 @@ let playChain: Promise<void> = Promise.resolve()
 /** Serialized: activeEngine is set only after play() resolves, so concurrent plays double-mount. */
 function enqueuePlay(rawDescriptor: unknown): void {
   const generation = ++playGeneration
+  if (startingEmbedded) embeddedEngine.teardown()
   playChain = playChain
     .then(() => (generation === playGeneration ? onPlay(rawDescriptor) : undefined))
     .catch((err) => log.warn("[xt:receiver] play failed:", err))
@@ -439,6 +436,11 @@ function consumePendingPlay(): void {
 
 function onControl(payload: ReceiverControlPayload | undefined): void {
   if (!payload) return
+  if (payload.action === "stop" && startingEmbedded) {
+    playGeneration++
+    embeddedEngine.control("stop")
+    return
+  }
   if (payload.action === "volume") {
     if (typeof payload.level === "number" && typeof payload.muted === "boolean") {
       activeEngine?.setVolume(payload.level, payload.muted)

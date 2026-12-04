@@ -1,0 +1,10 @@
+#lanternfin-home-dialog{margin:auto;width:620px;max-width:92vw;max-height:88vh;overflow:auto;background:#13242e;color:#edf8f8;border:1px solid #4c777c;border-radius:24px;padding:32px;font:18px/1.5 system-ui,sans-serif}
+#lanternfin-home-dialog::backdrop{background:#000b}#lanternfin-home-dialog h2{font-size:32px;line-height:1.2;margin:8px 0 16px}#lanternfin-home-dialog p{margin:12px 0;color:#bdd0d6}#lanternfin-home-dialog label{display:block;margin:18px 0 6px;font-size:15px}
+#lanternfin-home-dialog input{width:100%;padding:13px;background:#0c1a22;color:#fff;border:1px solid #7c989d;border-radius:10px;font:inherit}
+#lanternfin-home-dialog button{padding:12px 18px;margin:12px 8px 0 0;border:1px solid #6b9499;border-radius:12px;background:#223c47;color:#fff;font:inherit;cursor:pointer}#lanternfin-home-dialog button[data-connect]{background:#78dfce;color:#112a2b}#lanternfin-home-dialog :focus-visible{outline:3px solid #91f2df;outline-offset:4px}#lanternfin-home-dialog [hidden]{display:none}#lanternfin-home-dialog small{font-size:13px;color:#b5c8cd}#lanternfin-home-dialog [data-device]{font-size:14px}
+
+#lf-tv-signin{margin:auto;box-sizing:border-box;width:34rem;max-width:92vw;max-height:92vh;overflow:auto;background:#15241e;color:#f3faf6;border:1px solid #587567;border-radius:20px;padding:24px;text-align:center;font:18px/1.35 system-ui,sans-serif}
+#lf-tv-signin::backdrop{background:#080e0bd9}#lf-tv-signin h2{font-size:1.6em;margin:.1em 0}#lf-tv-signin p{margin:.6em 0;color:#d0dfd5}#lf-tv-signin [hidden]{display:none!important}
+#lf-tv-signin [data-qr] svg{display:block;margin:12px auto;background:white;width:38vh;max-width:min(100%,410px);height:auto;shape-rendering:crispEdges}
+#lf-tv-signin button,#lf-tv-signin input{border:1px solid #688372;color:inherit;background:#22382c;border-radius:9px;padding:8px 12px;font:inherit;margin:4px}
+#lf-tv-signin input{width:85%;background:#0d1811}#lf-tv-signin :focus{outline:3px solid #96e9b0;outline-offset:2px}

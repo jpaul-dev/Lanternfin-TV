@@ -61,7 +61,7 @@ export function attachQualityChip(
   options?: { visibleMs?: number }
 ): () => void {
   const videoEl = handle.getMediaElement?.() ?? null
-  if (!videoEl) return () => {}
+  if (!videoEl || playerWrap.querySelector('.lf-topbar')) return () => {}
 
   const visibleMs = options?.visibleMs ?? DEFAULT_VISIBLE_MS
   let lastShownLabel: string | null = null

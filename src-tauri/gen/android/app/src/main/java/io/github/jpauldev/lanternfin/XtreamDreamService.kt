@@ -233,8 +233,8 @@ class XtreamDreamService : DreamService() {
     val lockupIconHeightPx = (40 * displayMetrics.density).toInt()
     val lockupIconWidthPx = lockupIconHeightPx * 224 / 124
     val lockupIcon = ImageView(this).apply {
-      setImageResource(R.drawable.ic_brand_mark)
-      imageTintList = ColorStateList.valueOf(getColor(R.color.xt_brand_rose))
+      setImageResource(R.drawable.ic_splash)
+      imageTintList = ColorStateList.valueOf(getColor(R.color.xt_accent))
     }
     val lockupWordmark = TextView(this).apply {
       text = buildBrandWordmark()
@@ -276,8 +276,8 @@ class XtreamDreamService : DreamService() {
     )
 
     val brandIcon = ImageView(this).apply {
-      setImageResource(R.drawable.ic_brand_mark)
-      imageTintList = ColorStateList.valueOf(getColor(R.color.xt_brand_rose))
+      setImageResource(R.drawable.ic_splash)
+      imageTintList = ColorStateList.valueOf(getColor(R.color.xt_accent))
     }
     val brandWordmark = TextView(this).apply {
       text = buildBrandWordmark()
@@ -322,11 +322,11 @@ class XtreamDreamService : DreamService() {
     FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 
   private fun buildBrandWordmark(): CharSequence {
-    val text = "InfiniTV"
+    val text = "Lanternfin TV"
     val tvStart = text.length - 2
     return SpannableString(text).apply {
       setSpan(ForegroundColorSpan(Color.WHITE), 0, tvStart, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-      setSpan(ForegroundColorSpan(getColor(R.color.xt_brand_rose)), tvStart, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+      setSpan(ForegroundColorSpan(getColor(R.color.xt_accent)), tvStart, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
       setSpan(StyleSpan(Typeface.BOLD), tvStart, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
   }

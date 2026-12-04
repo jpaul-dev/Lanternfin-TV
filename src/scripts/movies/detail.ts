@@ -1,3 +1,4 @@
+import { rememberProviderDetails } from "@/scripts/lib/home-catalog"
 // @ts-nocheck - migrated to TS shell; strict typing pending follow-up
 // Movie detail page (route: /movies/detail?id=<vod_id>)
 import { log } from "@/scripts/lib/log.js"
@@ -973,7 +974,7 @@ async function startPlayback(options = {}) {
       title: movie.name,
       posterUrl: movie.logo || "",
       startMs: Math.max(0, resumePos) * 1000,
-      progressExtras: { title: movie.name, logo: movie.logo || null },
+      progressExtras: { name: movie.name, logo: movie.logo || null },
     })
     if (launched) return
   }
@@ -1054,6 +1055,7 @@ async function startPlayback(options = {}) {
       setProgress(activePlaylistId, "vod", movie.id, pos, dur, {
         name: movie.name,
         logo: movie.logo || null,
+        extension: detailSrc.split(/[?#]/)[0].match(/\.([a-zA-Z0-9]{1,8})$/)?.[1] || "mp4",
       })
     },
     recordPlaybackEndedSession: () => getMovieInsights().endSession("ended"),
@@ -1564,6 +1566,7 @@ async function boot() {
       if (!r.ok) throw new Error(await r.text())
       const data = await r.json()
       setCached(active._id, `vod_info_${movieId}`, data, VOD_INFO_TTL_MS)
+      rememberProviderDetails(active, "vod", movieId, data)
       if (enrichRequestIdForThisBoot === enrichRequestId) {
         applyVodInfo(data)
         // applyVodInfo resets the provider-derived fields the merge already backfilled; reassert it.
