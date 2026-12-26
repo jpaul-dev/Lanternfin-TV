@@ -163,9 +163,31 @@ let activePlaylistId = ""
 let creds = { host: "", port: "", user: "", pass: "" }
 let series = null
 let seriesInfoRaw = null
-let episodesByKey = null
+interface SeriesEpisode {
+  id: string | number
+  title?: string
+  season?: number | string
+  episode_num?: number | string
+  container_extension?: string
+  _directUrl?: string
+  plot?: string
+  info?: {
+    movie_image?: string
+    cover_big?: string
+    duration?: string
+    duration_secs?: number | string
+    release_date?: string
+    releaseDate?: string
+    plot?: string
+    overview?: string
+    description?: string
+    rating?: string | number
+  }
+}
+type SeasonMap = Record<string, SeriesEpisode[]>
+let episodesByKey: SeasonMap | null = null
 let currentSeason = ""
-let currentPlayingEpisodeId = null
+let currentPlayingEpisodeId: number | null = null
 let tabsStaggered = false
 let episodesStaggered = false
 let externalPresenceActive = false
@@ -429,9 +451,10 @@ function applyDownloadButtonState(btn, d) {
   btn.dataset.dlStatus = d?.status || "idle"
 }
 
-function seasonContaining(episode) {
-  if (!episode || !episodesByKey) return undefined
-  return Object.keys(episodesByKey).find(key => episodesByKey[key].includes(episode))
+function seasonContaining(episode: SeriesEpisode | null) {
+  const seasons = episodesByKey
+  if (!episode || !seasons) return undefined
+  return Object.keys(seasons).find(key => seasons[key].includes(episode))
 }
 
 function renderSeasonTabs(seasonKeys) {
@@ -464,7 +487,7 @@ function renderSeasonTabs(seasonKeys) {
       const direction = (Number(key) || 0) > (Number(oldKey) || 0) ? 1 : -1
       currentSeason = key
       renderSeasonTabs(seasonKeys)
-      seasonTabs.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true })
+      seasonTabs.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
       slotMachineEpisodes(direction)
     })
     seasonTabs.appendChild(btn)
@@ -515,7 +538,7 @@ function toIndex(value) {
   return Number.isFinite(num) ? num : null
 }
 
-function showEpisodeStill(container, url) {
+function showEpisodeStill(container: Element, url: unknown) {
   if (typeof url !== "string" || !/^https?:\/\//i.test(url) || container.querySelector("img")) return
   const image = document.createElement("img")
   image.alt = ""
@@ -765,7 +788,7 @@ document.addEventListener(DOWNLOAD_PROGRESS_EVENT, syncEpisodeDownloadButtons)
 document.addEventListener(DOWNLOADS_LIST_EVENT, syncEpisodeDownloadButtons)
 
 function renderDownloadedEpisodes(downloads) {
-  const byKey = {}
+  const byKey: SeasonMap = {}
   for (const dl of downloads) {
     const src = dl.source || {}
     const seasonKey = String(src.season ?? "1")
@@ -825,7 +848,7 @@ function applySeriesInfo(data) {
   heroProviderBackdropUrl = sanitizeProviderBackdropUrl(apiBackdropPath, heroPosterUrl)
   if (heroProviderBackdropUrl) setAmbient(heroProviderBackdropUrl)
   // Hero stays in its skeleton state - settleHero() at the call site decides when to paint it once.
-  let byKey = {}
+  let byKey: SeasonMap = {}
   if (data?.episodes && typeof data.episodes === "object") {
     if (Array.isArray(data.episodes)) {
       for (const ep of data.episodes) {
@@ -1288,7 +1311,7 @@ function getSeriesInsights() {
 let progressListenersBound = false
 let currentEpisode = null
 /** Resume-or-first-episode pick, kept fresh so "Play on TV" works before any local playback starts. */
-let defaultPlayEpisode = null
+let defaultPlayEpisode: SeriesEpisode | null = null
 const resumeButton = document.getElementById("series-detail-resume")
 
 // Use the same next-episode selection for local playback and the paired TV.
@@ -1299,7 +1322,7 @@ function syncResumeAction() {
   const episode = defaultPlayEpisode
   resumeButton.hidden = !episode
   if (!episode) return
-  const progress = activePlaylistId && getProgress(activePlaylistId, "episode", episode.id)
+  const progress = activePlaylistId ? getProgress(activePlaylistId, "episode", episode.id) : null
   const duration = progress?.duration || episodeDurationSeconds(episode)
   const label = progress && !progress.completed && progress.position > RESUME_MIN_SECONDS && duration > 0
     ? t("tv.detail.resumePercent", { percent: Math.min(100, Math.round(progress.position / duration * 100)) })
@@ -1307,12 +1330,13 @@ function syncResumeAction() {
   const season = seasonContaining(episode)
   const number = episode.episode_num
   const tag = [season != null && "S" + season, number != null && "E" + number].filter(Boolean).join(" ")
-  resumeButton.querySelector("span").textContent = [label, tag].filter(Boolean).join("  ·  ")
+  const caption = resumeButton.querySelector("span")
+  if (caption) caption.textContent = [label, tag].filter(Boolean).join("  ·  ")
 }
 
 resumeButton?.addEventListener("click", () => {
   const episode = defaultPlayEpisode
-  if (!episode) return
+  if (!episode || !episodesByKey) return
   const keys = Object.keys(episodesByKey).sort((a, b) => Number(a) - Number(b))
   const season = seasonContaining(episode)
   if (season != null && season !== currentSeason) {
@@ -1500,7 +1524,7 @@ function findEpisodeById(episodeId) {
 }
 
 /** Mirrors the poster-badge "resume next episode" pick, falling back to the first episode overall. */
-function pickDefaultPlayEpisode() {
+function pickDefaultPlayEpisode(): SeriesEpisode | null {
   if (!episodesByKey) return null
   if (activePlaylistId && series) {
     const summary = getSeriesProgressSummary(activePlaylistId, series.id)
@@ -1753,7 +1777,7 @@ async function playEpisode(episode, options = {}) {
   })
 }
 
-function pushEpisodePresence(episode) {
+function pushEpisodePresence(episode: SeriesEpisode | null) {
   if (!activePlaylistId || !series || !episode) return
   setRichPresence({
     playlistId: activePlaylistId,
