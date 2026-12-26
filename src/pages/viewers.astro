@@ -10,18 +10,20 @@ import '../styles/global.css'
   </head>
   <body class="viewer-page">
     <main>
-      <a href="/" class="brand">Lanternfin <span>Home</span></a>
+      <a href="/" class="brand"><img src="/favicon.svg" width="36" height="36" alt="" /> Lanternfin <span>Home</span></a>
       <h1 id="viewer-heading">Who’s watching?</h1>
       <div id="viewer-list" aria-label="Viewer profiles"></div>
       <div class="viewer-actions">
         <button type="button" id="manage-viewers" aria-pressed="false">Manage profiles</button>
         <button type="button" id="admin-access" hidden>Admin access</button>
       </div>
+      <details id="create-viewer"><summary>Add profile</summary>
       <form id="new-viewer">
         <label for="viewer-name">New profile</label>
         <div class="fields"><input id="viewer-name" maxlength="40" placeholder="Name" required /><button>Create profile</button></div>
         <details><summary>Add a PIN</summary><label for="create-pin">Optional PIN · 4 to 8 digits</label><input id="create-pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="new-password"></details>
       </form>
+      </details>
       <p role="status" id="viewer-status"></p>
       <dialog id="profile-dialog" aria-labelledby="dialog-heading">
         <form id="profile-action">
@@ -115,7 +117,7 @@ import '../styles/global.css'
     manage.textContent = managing ? 'Done' : 'Manage profiles'
     manage.setAttribute('aria-pressed',String(managing))
     admin.hidden = !managing || !!adminToken
-    form.hidden = managing
+    form.closest("details")!.hidden = managing
     list.replaceChildren()
     for (const viewer of viewers) {
       const button = document.createElement('button')
@@ -124,6 +126,10 @@ import '../styles/global.css'
       avatar.setAttribute('aria-hidden','true')
       avatar.style.setProperty('--hue', String(viewer.id === 'household' ? 174 : parseInt(viewer.id.slice(0,4),16) % 360))
       avatar.textContent = Array.from(viewer.name.trim().split(/\s+/).slice(0,2), (s: string) => Array.from(s)[0]).join('').toLocaleUpperCase()
+      if (viewer.id === 'household') {
+        avatar.classList.add('household')
+        avatar.innerHTML = '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg>'
+      }
       const name = document.createElement('span')
       name.className = 'viewer-name'
       name.dir = 'auto'
@@ -157,10 +163,10 @@ import '../styles/global.css'
   }
 </script>
 <style is:global>
-  .viewer-page{min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0,#263950 0,transparent 65%),#101421;color:#f3f5fe;font-family:system-ui,sans-serif}
+  .viewer-page{min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0,#253458 0,transparent 70%),#101527;color:#f3f5fe;font-family:var(--font-sans),system-ui,sans-serif}
   .viewer-page main{box-sizing:border-box;width:min(92vw,800px);min-width:0;padding:48px 16px;text-align:center}
-  .viewer-page .brand{font-weight:650;letter-spacing:-.035em;font-size:21px}.viewer-page .brand span{color:#96dfd5}
-  .viewer-page h1{font-size:clamp(32px,6vw,56px);font-weight:600;letter-spacing:-.05em;margin:28px 0}
+  .viewer-page .brand{display:inline-flex;align-items:center;gap:.25em;font-weight:650;letter-spacing:-.035em;font-size:21px}.viewer-page .brand span{color:#59dbc3}
+  .viewer-page h1{font-size:clamp(32px,6vw,56px);font-weight:600;letter-spacing:-.05em;margin:22px 0 38px;line-height:1.12;text-wrap:balance}
   #viewer-list{display:flex;flex-wrap:wrap;gap:18px;justify-content:center}
   #viewer-list button{
     display:flex;flex-direction:column;align-items:center;gap:10px;
@@ -171,11 +177,11 @@ import '../styles/global.css'
   #viewer-list small{font-size:.75rem;color:#b9c9db}
   #viewer-list button:disabled{opacity:.55}
   .viewer-actions{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;margin-top:22px}
-  .viewer-actions button{border:1px solid #657687;border-radius:9px;padding:8px 14px;color:#eef4fa;background:#172535}
+  .viewer-actions button, #create-viewer>summary {display:inline-flex;align-items:center;min-height:44px;border-radius:2rem;padding:8px 18px;color:#d6def3;background:#242f4a;cursor:pointer}
   .viewer-page [hidden]{display:none!important}
   #new-viewer details{margin:14px 0}#new-viewer summary{cursor:pointer}
-  #new-viewer details input,#profile-dialog input:not([type=checkbox]){width:100%;min-width:0;border-radius:8px;padding:9px;border:1px solid #617184;background:#162331;color:white}
-  #profile-dialog{margin:auto;width:min(92vw,380px);max-height:90dvh;overflow:auto;border:1px solid #506474;border-radius:14px;padding:24px;background:#162331;color:#f3f5fe;text-align:left}
+  #new-viewer details input,#profile-dialog input:not([type=checkbox]){width:100%;min-width:0;border-radius:8px;padding:9px;border:1px solid #617184;background:#192139;color:white}
+  #profile-dialog{margin:auto;width:min(92vw,380px);max-height:90dvh;overflow:auto;border:1px solid #506474;border-radius:14px;padding:24px;background:#192139;color:#f3f5fe;text-align:left}
   #profile-dialog::backdrop{background:#060b14bb}
   #profile-dialog h2{font-size:1.4rem;font-weight:600;overflow-wrap:anywhere}
   #profile-dialog label{display:grid;gap:6px;margin:12px 0}
@@ -183,10 +189,30 @@ import '../styles/global.css'
   #profile-dialog small{color:#c5d3dd;font-size:.85rem}
   #profile-dialog .viewer-actions{justify-content:flex-end}
   #action-status{color:#ffd1b2}
-  #save-action{background:#a1e3d9;color:#102521}
+  #save-action{background:#59dbc3;color:#102521}
   #viewer-list .avatar{display:grid;place-items:center;width:84px;height:84px;border-radius:24px;font-size:30px;color:white;background:linear-gradient(145deg,hsl(var(--hue) 42% 42%),hsl(var(--hue) 40% 23%))}
-  #viewer-list button:is(:hover,:focus-visible) .avatar{outline:3px solid white;outline-offset:4px}
-  #new-viewer{margin:40px auto 0;max-width:350px;text-align:left}#new-viewer label{font-size:14px;color:#c7d0df}#new-viewer .fields{display:flex;gap:8px;margin-top:6px}
-  #new-viewer input,#new-viewer button{border-radius:10px;padding:10px 12px}#new-viewer input{min-width:0;flex:1;border:1px solid #617184;background:#192435;color:white}
-  #new-viewer button{font-weight:600;background:#a1e3d9;color:#102521}.viewer-page button{cursor:pointer}#viewer-status{margin-top:16px;color:#ffcfad}
+  #viewer-list button:is(:hover,:focus-visible) .avatar{outline:3px solid #59dbc3;outline-offset:4px}
+  #new-viewer{margin:16px auto 0;max-width:350px;text-align:left}#new-viewer label{font-size:14px;color:#c7d0df}#new-viewer .fields{display:flex;gap:8px;margin-top:6px}
+  #new-viewer input,#new-viewer button{border-radius:10px;padding:10px 12px}#new-viewer input{min-width:0;flex:1;border:1px solid #617184;background:#192139;color:white}
+  #new-viewer button{font-weight:600;background:#59dbc3;color:#102521}.viewer-page button{cursor:pointer}#viewer-status{margin-top:16px;color:#ffcfad}
+  #viewer-list .avatar {box-shadow:inset 0 1px 0 #ffffff33, 0 10px 30px #06091844}
+  #viewer-list .avatar.household {color:#081c25;background:linear-gradient(140deg,#92efc8,#4bbac0)}
+  #viewer-list button {padding:6px 3px;border-radius:14px}
+  #viewer-list button:focus-visible {outline:0}
+  #viewer-list small::before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px;background:#59dbc3}
+  #create-viewer>summary {list-style:none;background:none;color:#89ebd7}
+  #create-viewer>summary::-webkit-details-marker {display:none}
+  #create-viewer>summary::before {content:"+";font-size:1.25em;margin-right:.4em}
+  #create-viewer[open]>summary::before {content:"−"}
+  .viewer-actions button:hover,#create-viewer>summary:hover {background:#324260}
+  .viewer-page :is(input,button,summary):focus-visible {outline:2px solid #59dbc3;outline-offset:3px}
+  #new-viewer .fields {flex-wrap:wrap}
+  #new-viewer .fields input {flex-basis:9rem}
+  #new-viewer button {flex-grow:1}
+  #new-viewer details summary {min-height:44px}
+  @media(max-width:420px) {
+    .viewer-page main{padding-inline:0}
+    #viewer-list {gap:16px 8px}
+    #viewer-list button {width:calc(50% - 4px);min-width:0}
+  }
 </style>

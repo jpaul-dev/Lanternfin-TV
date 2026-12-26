@@ -163,6 +163,9 @@ export function keepFocusedInView(
   function onFocusIn(event: FocusEvent): void {
     const target = event.target
     if (!(target instanceof HTMLElement) || !track!.contains(target)) return
+    // A mouse press focuses the row before the click fires. Moving the track
+    // under a held pointer would deliver pointerup to a different control.
+    if (target.matches(":active")) return
     position(target, true)
   }
 

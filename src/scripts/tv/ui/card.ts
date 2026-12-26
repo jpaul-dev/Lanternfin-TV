@@ -216,8 +216,8 @@ function createPosterCard(item: PosterCardItem, options?: CardRenderOptions): HT
   card.dataset.focusKey = cardFocusKey(item.railId, item.kind, item.id)
   card.dataset.entryKey = cardEntryKey(item)
   card.setAttribute("aria-label", item.ariaLabel)
-  const widthClass = options?.fill ? "w-full" : "w-[9.5rem] shrink-0"
-  card.className = `flex ${widthClass} flex-col gap-2 rounded-xl ${CARD_FOCUS_CLASSES}`
+  const widthClass = options?.fill ? "w-full" : "w-[7.5rem] shrink-0"
+  card.className = `flex ${widthClass} flex-col gap-1 rounded-xl ${CARD_FOCUS_CLASSES}`
 
   const posterWrap = document.createElement("div")
   posterWrap.dataset.posterWrap = "1"
@@ -309,8 +309,8 @@ function createLiveCard(item: LiveCardItem, options?: CardRenderOptions): HTMLBu
   card.dataset.focusKey = cardFocusKey(item.railId, item.kind, item.id)
   card.dataset.entryKey = cardEntryKey(item)
   card.setAttribute("aria-label", item.ariaLabel)
-  const widthClass = options?.fill ? "w-full" : "w-[9.5rem] shrink-0"
-  card.className = `flex ${widthClass} flex-col gap-2 rounded-xl text-left ${CARD_FOCUS_CLASSES}`
+  const widthClass = options?.fill ? "w-full" : "w-[7.5rem] shrink-0"
+  card.className = `flex ${widthClass} flex-col gap-1 rounded-xl text-left ${CARD_FOCUS_CLASSES}`
 
   const tileWrap = document.createElement("div")
   tileWrap.dataset.posterWrap = "1"

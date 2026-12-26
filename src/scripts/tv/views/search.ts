@@ -144,16 +144,16 @@ const view: TvView = {
     const scroller = document.createElement("div")
     scroller.className = "h-full overflow-hidden"
     const track = document.createElement("div")
-    track.className = "flex flex-col gap-6 pt-2 pb-10"
+    track.className = "flex flex-col gap-4 pt-1 pb-10"
     scroller.appendChild(track)
     root.appendChild(scroller)
 
     const inputWrap = document.createElement("div")
     const inputBox = document.createElement("div")
-    inputBox.className = "flex min-h-11 items-center gap-3 rounded-2xl bg-surface-2 px-5 tv-focus-inset-within"
+    inputBox.className = "flex min-h-12 items-center gap-3 rounded-full border border-line bg-surface-2 px-5 tv-focus-inset-within"
     const searchIcon = document.createElement("span")
     searchIcon.setAttribute("aria-hidden", "true")
-    searchIcon.className = "shrink-0 text-fg-3"
+    searchIcon.className = "shrink-0 text-accent"
     searchIcon.innerHTML = ICON_SEARCH
     const inputEl = document.createElement("input")
     inputEl.type = "search"
@@ -187,11 +187,52 @@ const view: TvView = {
     statusEl.className = "text-fg-3"
     statusEl.hidden = true
 
-    track.append(inputWrap, recentWrap, statusEl)
+    const filters = document.createElement("div")
+    filters.className = "tv-search-filters flex flex-wrap items-center gap-2"
+    filters.hidden = true
+    filters.setAttribute("role", "group")
+    track.append(inputWrap, recentWrap, filters, statusEl)
 
     let channelsRail: RailHandle | null = null
     let moviesRail: RailHandle | null = null
     let seriesRail: RailHandle | null = null
+
+    const filterLabels = {
+      all: "common.all",
+      live: "search.results.live",
+      vod: "search.results.vod",
+      series: "search.results.series",
+    } as const
+    type Scope = keyof typeof filterLabels
+    let activeScope: Scope = "all"
+    const totals = { all: 0, live: 0, vod: 0, series: 0 }
+    const choices = new Map<Scope, HTMLButtonElement>()
+
+    // Reuse the grouped results when changing scope, without restarting a catalog search.
+    function syncScope() {
+      filters.hidden = totals.all === 0
+      for (const [scope, choice] of choices) {
+        choice.textContent = t(filterLabels[scope]) + "  " + totals[scope]
+        choice.hidden = totals[scope] === 0
+        choice.setAttribute("aria-pressed", String(activeScope === scope))
+      }
+      if (channelsRail) channelsRail.el.hidden = !totals.live || (activeScope !== "all" && activeScope !== "live")
+      if (moviesRail) moviesRail.el.hidden = !totals.vod || (activeScope !== "all" && activeScope !== "vod")
+      if (seriesRail) seriesRail.el.hidden = !totals.series || (activeScope !== "all" && activeScope !== "series")
+    }
+
+    for (const scope of Object.keys(filterLabels) as Scope[]) {
+      const choice = document.createElement("button")
+      choice.type = "button"
+      choice.dataset.focusKey = "search:scope:" + scope
+      choice.className = "tv-focus-inset rounded-full bg-surface-2 px-4 py-2 text-sm text-fg-2 tabular-nums"
+      choice.addEventListener("click", () => {
+        activeScope = scope
+        syncScope()
+      })
+      filters.append(choice)
+      choices.set(scope, choice)
+    }
 
     function createRails(): void {
       channelsRail = createRail({ title: t("search.results.live"), focusSectionId: "tv-search-channels" })
@@ -205,6 +246,7 @@ const view: TvView = {
 
     const offsetPx = Math.round(root.clientHeight * 0.4) || 240
     const unregisterKeepInView = keepFocusedInView(scroller, "y", offsetPx)
+    const unregisterFilters = registerFocusSection("tv-search-filters", filters, { restrict: "self-first" })
     const unregisterInputSection = registerFocusSection("tv-search-input", inputWrap)
     const unregisterRecentSection = registerFocusSection("tv-search-recent", recentWrap, {
       enterTo: "last-focused",
@@ -324,7 +366,10 @@ const view: TvView = {
     async function runSearch(rawValue: string): Promise<void> {
       if (!channelsRail || !moviesRail || !seriesRail) return
       const trimmed = rawValue.trim()
+      if (currentQuery !== trimmed) activeScope = "all"
       currentQuery = trimmed
+      totals.all = totals.live = totals.vod = totals.series = 0
+      filters.hidden = true
 
       const showRecent = !trimmed && recentSearches.length > 0
       recentWrap.hidden = !showRecent
@@ -358,6 +403,10 @@ const view: TvView = {
         if (generation !== searchGeneration) return
         resolvedKinds.add(kind)
         totalMatches += count
+        totals[kind] = count
+        totals.all = totalMatches
+        if (resolvedKinds.size === 3 && !totals[activeScope]) activeScope = "all"
+        syncScope()
         if (totalMatches > 0) setStatus("")
         else if (resolvedKinds.size === 3) {
           setStatus(isWarming ? t("search.loadingCatalog") : t("search.noResults", { query: trimmed }))
@@ -597,6 +646,7 @@ const view: TvView = {
       channelsRail?.destroy()
       moviesRail?.destroy()
       seriesRail?.destroy()
+      unregisterFilters()
       unregisterInputSection()
       unregisterRecentSection()
       unregisterKeepInView()

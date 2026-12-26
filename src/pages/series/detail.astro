@@ -2,6 +2,7 @@
 import Layout from "@/layouts/Layout.astro"
 import {
   IconChevronLeft,
+  IconPlayerPlayFilled,
   IconBookmark,
   IconBrandYoutube,
   IconPictureInPicture,
@@ -16,13 +17,13 @@ import {
 ---
 
 <Layout pageTitle="Series">
-  <main class="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden custom-scroll">
+  <main class="library-detail flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden custom-scroll">
     <div
       class="relative w-full max-w-480 mx-auto px-4 md:px-6 lg:px-8 pt-4 lg:pt-6 pb-12 flex flex-col gap-5 isolate">
 
       <div data-modal-ambient id="series-detail-ambient" aria-hidden="true"></div>
 
-      <div class="relative z-10 flex flex-col gap-5">
+      <div class="detail-flow relative z-10 flex flex-col gap-5">
 
         <a
           href="/series"
@@ -67,7 +68,7 @@ import {
         </div>
 
         <!-- Hero -->
-        <div class="w-full">
+        <div class="detail-media w-full">
           <div
             id="series-detail-poster"
             class="dt-hero skel aspect-2/3 sm:aspect-video w-full mx-auto overflow-hidden rounded-xl bg-surface-2 ring-1 ring-line
@@ -116,6 +117,10 @@ import {
         </div>
 
         <div class="dt-enter dt-stagger-2 flex flex-wrap items-center gap-2">
+          <button id="series-detail-resume" type="button" hidden class="btn-primary">
+            <IconPlayerPlayFilled aria-hidden="true" class="btn-icon" />
+            <span></span>
+          </button>
           <button
             id="series-detail-fav"
             type="button"
@@ -255,6 +260,18 @@ import {
           </aside>
         </div>
 
+        <!-- Season tabs -->
+        <div
+          id="series-season-tabs"
+          class="flex gap-2 custom-scroll overflow-x-auto py-1 px-1 -mx-1">
+        </div>
+
+        <!-- Episode list -->
+        <div
+          id="series-episode-list"
+          class="flex flex-col gap-1.5">
+        </div>
+
         <section id="series-detail-cast" hidden class="dt-enter flex flex-col gap-3">
           <h2 class="text-lg font-semibold tracking-[-0.02em]" data-i18n="detail.cast">Cast</h2>
           <div
@@ -270,19 +287,6 @@ import {
             class="flex gap-3 overflow-x-auto custom-scroll snap-x snap-mandatory -mx-2 px-2 py-1">
           </div>
         </section>
-
-        <!-- Season tabs -->
-        <div
-          id="series-season-tabs"
-          class="flex flex-wrap gap-2 border-b border-line pb-3"
-          role="tablist">
-        </div>
-
-        <!-- Episode list -->
-        <div
-          id="series-episode-list"
-          class="flex flex-col gap-1.5">
-        </div>
 
       </div>
     </div>

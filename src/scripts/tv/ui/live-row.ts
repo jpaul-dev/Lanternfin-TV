@@ -79,11 +79,11 @@ export function buildGroupButton(group: CastChannelGroup, isActive: boolean): HT
 export function buildChannelRowSkeleton(): HTMLDivElement {
   const row = document.createElement("div")
   row.setAttribute("aria-hidden", "true")
-  row.className = "grid min-h-[4rem] grid-cols-[2rem_5rem_minmax(0,1fr)] items-center gap-3 rounded-2xl bg-surface px-3 py-2"
+  row.className = "tv-channel-row grid min-h-[2.65rem] items-center rounded-lg bg-surface"
   const number = document.createElement("span")
   number.className = "h-4 w-5 animate-pulse justify-self-end rounded bg-surface-2"
   const logo = document.createElement("span")
-  logo.className = "aspect-video w-20 animate-pulse rounded-xl bg-surface-2"
+  logo.className = "aspect-video w-10 animate-pulse rounded-xl bg-surface-2"
   const text = document.createElement("span")
   text.className = "flex min-w-0 flex-col justify-center gap-2"
   const line1 = document.createElement("span")
@@ -99,8 +99,8 @@ export function buildChannelRow(channel: LiveChannel, index: number, isPlaying: 
   const row = document.createElement("button")
   row.type = "button"
   row.className =
-    "group/row relative grid min-h-[4rem] w-full grid-cols-[2rem_5rem_minmax(0,1fr)] items-center gap-3 " +
-    "rounded-2xl bg-surface px-3 py-2 text-start outline-none hover:bg-surface-2 tv-focus-inset " +
+    "group/row relative grid tv-channel-row min-h-[2.65rem] w-full items-center " +
+    "rounded-lg bg-surface text-start outline-none hover:bg-surface-2 tv-focus-inset " +
     "data-[now-playing=true]:bg-surface-2"
   row.dataset.focusKey = `ch:${channel.id}`
   row.dataset.channelId = String(channel.id)
@@ -110,26 +110,24 @@ export function buildChannelRow(channel: LiveChannel, index: number, isPlaying: 
   const accentBar = document.createElement("span")
   accentBar.setAttribute("aria-hidden", "true")
   accentBar.className =
-    "absolute inset-y-3 left-0 w-[3px] rounded-full bg-accent opacity-0 group-data-[now-playing=true]/row:opacity-100"
+    "absolute inset-y-2 start-0 w-[3px] rounded-full bg-accent opacity-0 group-data-[now-playing=true]/row:opacity-100"
   row.appendChild(accentBar)
 
   const number = document.createElement("span")
-  number.className = "w-8 text-right text-sm tabular-nums text-fg-3"
+  number.className = "truncate text-center text-xs tabular-nums text-fg-3"
   number.textContent = String(channel.chno ?? index + 1)
   row.appendChild(number)
 
-  row.appendChild(buildLogoTile(channel.logo, "w-20"))
-
-  const textCol = document.createElement("span")
-  textCol.className = "flex min-w-0 items-center gap-4"
+  row.appendChild(buildLogoTile(channel.logo, "w-10"))
 
   const mainCol = document.createElement("span")
-  mainCol.className = "flex min-w-0 flex-1 flex-col gap-1.5"
+  mainCol.className = "tv-airing relative flex h-full min-w-0 flex-col justify-center"
 
   const nameLine = document.createElement("span")
-  nameLine.className = "flex min-w-0 items-center gap-2"
+  nameLine.className = "flex min-w-0 items-center gap-1 px-2"
   const nameText = document.createElement("span")
-  nameText.className = "min-w-0 truncate text-base font-semibold text-fg"
+  nameText.dataset.role = "channel-name"
+  nameText.className = "min-w-0 truncate text-sm font-medium text-fg"
   nameText.textContent = channel.name
   const favStar = document.createElement("span")
   favStar.dataset.role = "fav"
@@ -144,23 +142,20 @@ export function buildChannelRow(channel: LiveChannel, index: number, isPlaying: 
 
   const nowLine = document.createElement("span")
   nowLine.dataset.role = "now"
-  nowLine.className = "truncate text-sm text-fg-2"
+  nowLine.className = "truncate text-sm font-medium text-fg"
   const progressTrack = document.createElement("span")
-  progressTrack.className = "block h-[3px] w-full overflow-hidden rounded-full bg-surface-3"
+  progressTrack.className = "absolute inset-x-2 bottom-0.5 block h-[3px] overflow-hidden rounded-full bg-surface-3"
   const progressFill = document.createElement("span")
   progressFill.dataset.role = "progress"
   progressFill.className = "block h-full w-full origin-left rounded-full bg-accent"
   progressFill.style.transform = "scaleX(0)"
   progressTrack.appendChild(progressFill)
-  mainCol.append(nameLine, nowLine, progressTrack)
-  textCol.appendChild(mainCol)
+  mainCol.append(nowLine, progressTrack)
 
   const nextLine = document.createElement("span")
   nextLine.dataset.role = "next"
-  nextLine.className = "hidden max-w-[10rem] shrink-0 truncate text-sm text-fg-3"
-  textCol.appendChild(nextLine)
-
-  row.appendChild(textCol)
+  nextLine.className = "truncate px-2 text-sm text-fg-2"
+  row.append(nameLine, mainCol, nextLine)
   return row
 }
 
@@ -225,10 +220,10 @@ function createGuideRow(
 ): { el: HTMLButtonElement; update(state: GuideRowState): void } {
   const row = document.createElement("button")
   row.type = "button"
-  row.className = "flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-start outline-none hover:bg-surface-2 tv-focus-inset"
+  row.className = "flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1 text-start outline-none hover:bg-surface-2 tv-focus-inset"
 
   const time = document.createElement("span")
-  time.className = "w-24 shrink-0 whitespace-nowrap text-xs tabular-nums text-fg-3"
+  time.className = "shrink-0 whitespace-nowrap text-xs tabular-nums text-fg-3"
   const title = document.createElement("span")
   title.className = "min-w-0 flex-1 truncate text-sm"
   const pill = document.createElement("span")
@@ -282,7 +277,7 @@ export interface GuidePanelHandle {
 /** Builds the guide hero + up-next list once into `container`, then patches in place on every update. */
 export function createGuidePanel(container: HTMLElement, callbacks: GuidePanelCallbacks): GuidePanelHandle {
   const hero = document.createElement("div")
-  hero.className = "relative isolate min-h-[10rem] overflow-hidden rounded-2xl bg-black/40 p-4 tv-edge-mask"
+  hero.className = "relative isolate min-h-0 overflow-hidden rounded-2xl bg-black/30 p-3 tv-edge-mask"
 
   const backdropWrap = document.createElement("span")
   backdropWrap.setAttribute("aria-hidden", "true")
@@ -302,15 +297,15 @@ export function createGuidePanel(container: HTMLElement, callbacks: GuidePanelCa
   hero.appendChild(darken)
 
   const content = document.createElement("div")
-  content.className = "relative flex flex-col gap-3"
+  content.className = "tv-guide-copy"
   hero.appendChild(content)
 
   const identity = document.createElement("div")
-  identity.className = "flex items-start gap-3"
-  const logoChip = buildLogoChip(null, "w-16")
+  identity.className = "contents"
+  const logoChip = buildLogoChip(null, "tv-guide-logo w-full")
   const logoImg = logoChip.querySelector("img") as HTMLImageElement | null
   const name = document.createElement("span")
-  name.className = "min-h-10 min-w-0 flex-1 break-words text-sm font-semibold leading-snug text-fg line-clamp-2"
+  name.className = "min-w-0 truncate text-sm font-semibold text-accent"
   const favButton = document.createElement("button")
   favButton.type = "button"
   favButton.className =
@@ -319,7 +314,7 @@ export function createGuidePanel(container: HTMLElement, callbacks: GuidePanelCa
   content.appendChild(identity)
 
   const programmeBlock = document.createElement("div")
-  programmeBlock.className = "flex flex-col gap-3"
+  programmeBlock.className = "tv-guide-details"
   content.appendChild(programmeBlock)
 
   let activeChannel: LiveChannel | null = null
@@ -343,9 +338,9 @@ export function createGuidePanel(container: HTMLElement, callbacks: GuidePanelCa
   programmeBlock.appendChild(emptyBlock)
 
   const currentBlock = document.createElement("div")
-  currentBlock.className = "hidden flex-col gap-3"
+  currentBlock.className = "hidden flex-col gap-1"
   const currentTitle = document.createElement("p")
-  currentTitle.className = "line-clamp-2 text-lg font-semibold text-fg"
+  currentTitle.className = "truncate text-lg font-semibold text-fg"
   const timeRow = document.createElement("div")
   timeRow.className = "flex flex-col gap-1.5"
   const currentTime = document.createElement("span")
@@ -358,19 +353,18 @@ export function createGuidePanel(container: HTMLElement, callbacks: GuidePanelCa
   progressTrack.appendChild(progressFill)
   timeRow.append(currentTime, progressTrack)
   const currentDesc = document.createElement("p")
-  currentDesc.className = "hidden line-clamp-2 text-xs text-fg-2"
+  currentDesc.className = "hidden mt-1 line-clamp-2 text-xs text-fg-2"
   currentBlock.append(currentTitle, timeRow, currentDesc)
   programmeBlock.appendChild(currentBlock)
 
   container.replaceChildren(hero)
 
   const upNextHeading = document.createElement("p")
-  upNextHeading.className = "hidden px-1 pt-1 text-xs font-semibold uppercase tracking-wide text-fg-3"
-  upNextHeading.textContent = t("detail.upNext")
+  upNextHeading.className = "hidden px-2 pt-2 text-xs font-semibold uppercase tracking-wide text-fg-2"
   container.appendChild(upNextHeading)
 
   const upNextTrack = document.createElement("div")
-  upNextTrack.className = "flex flex-col gap-1"
+  upNextTrack.className = "tv-guide-times min-h-0 overflow-y-auto"
   container.appendChild(upNextTrack)
 
   const upNextRows = new Map<string, { el: HTMLButtonElement; update(state: GuideRowState): void }>()
@@ -398,6 +392,8 @@ export function createGuidePanel(container: HTMLElement, callbacks: GuidePanelCa
       upNextRows.delete(key)
     }
     upNextHeading.classList.toggle("hidden", upcoming.length === 0)
+    upNextHeading.textContent = t(upcoming[0]?.stop > nowMs ? "detail.upNext" : "epg.today")
+    container.classList.toggle("without-times", upcoming.length === 0)
   }
 
   async function swapBackdrop(logoUrl: string | null | undefined, animate: boolean): Promise<void> {
@@ -444,6 +440,7 @@ export function createGuidePanel(container: HTMLElement, callbacks: GuidePanelCa
 
   function applyIdentity(input: GuidePanelUpdate): void {
     name.textContent = input.channel.name
+    content.classList.toggle("without-logo", !input.channel.logo)
     favButton.dataset.focusKey = `guide-fav:${input.channel.id}`
     favButton.setAttribute("aria-label", t(input.favorite ? "detail.action.removeFavorite" : "detail.action.addFavorite"))
     favButton.setAttribute("aria-pressed", String(input.favorite))
@@ -475,6 +472,7 @@ export function createGuidePanel(container: HTMLElement, callbacks: GuidePanelCa
   }
 
   function update(input: GuidePanelUpdate): void {
+    if (activeChannel?.id !== input.channel.id) upNextTrack.scrollTop = 0
     activeChannel = input.channel
     void swapBackdrop(input.channel.logo, input.animate)
     applyIdentity(input)

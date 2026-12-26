@@ -123,22 +123,22 @@ html.xt-theme-switching::view-transition-new(root) {
     --breakpoint-2xl: 96em;     /* 1536px */
 
     /* - surfaces - */
-    --color-bg:        light-dark(oklch(0.925 0.030 var(--xt-tint-hue)), oklch(0.165 0.013 255));
-    --color-surface:   light-dark(oklch(0.97  0.012 var(--xt-tint-hue)), oklch(0.215 0.013 255));
-    --color-surface-2: light-dark(oklch(0.895 0.033 var(--xt-tint-hue)), oklch(0.265 0.013 255));
-    --color-surface-3: light-dark(oklch(0.855 0.036 var(--xt-tint-hue)), oklch(0.32  0.013 255));
-    --color-line:      light-dark(oklch(0.815 0.038 var(--xt-tint-hue)), oklch(0.34  0.013 255));
-    --color-line-soft: light-dark(oklch(0.87  0.034 var(--xt-tint-hue)), oklch(0.27  0.013 255));
+    --color-bg:        light-dark(oklch(0.925 0.030 var(--xt-tint-hue)), #101527);
+    --color-surface:   light-dark(oklch(0.97  0.012 var(--xt-tint-hue)), #192139);
+    --color-surface-2: light-dark(oklch(0.895 0.033 var(--xt-tint-hue)), #222d49);
+    --color-surface-3: light-dark(oklch(0.855 0.036 var(--xt-tint-hue)), #303d5c);
+    --color-line:      light-dark(oklch(0.815 0.038 var(--xt-tint-hue)), #3a4867);
+    --color-line-soft: light-dark(oklch(0.87  0.034 var(--xt-tint-hue)), #2b3753);
 
     /* - foreground - */
-    --color-fg:   light-dark(oklch(0.22  0.030 var(--xt-tint-hue)), oklch(0.97  0.005 250));
-    --color-fg-2: light-dark(oklch(0.4   0.028 var(--xt-tint-hue)), oklch(0.78  0.011 250));
-    --color-fg-3: light-dark(oklch(0.45  0.026 var(--xt-tint-hue)), oklch(0.6   0.011 250));
+    --color-fg:   light-dark(oklch(0.22  0.030 var(--xt-tint-hue)), #f4f6ff);
+    --color-fg-2: light-dark(oklch(0.4   0.028 var(--xt-tint-hue)), #c8d2e7);
+    --color-fg-3: light-dark(oklch(0.45  0.026 var(--xt-tint-hue)), #9eacc8);
 
     /* Household default. The darker light-theme shade keeps text legible. */
     --color-accent:      light-dark(#106a5c, #59dbc3);
     --color-accent-soft: light-dark(rgb(16 106 92 / 12%), rgb(89 219 195 / 18%));
-    --color-on-accent:   white;
+    --color-on-accent:   light-dark(white, #101527);
 
     /* - semantic states - */
     --color-ok:   light-dark(oklch(0.5  0.12 160), oklch(0.79 0.13 160));
@@ -3281,3 +3281,25 @@ html.xt-pip-active body [data-xt-pip-fill] {
     display: block !important;
 }
 
+
+/* Companion controls stay reachable on short phones and with the keyboard open. */
+#tv-cast-remote [data-role="page-now"] {background:var(--color-bg)}
+#tv-cast-remote [data-role="device-name"] {color:var(--color-accent);font-weight:600}
+#tv-cast-remote [data-role="title"] {font-size:1.2rem;overflow-wrap:anywhere}
+#tv-cast-remote [data-role="close"],
+#tv-cast-remote [data-role="tracks"],
+#tv-cast-remote [data-role="picker-entry"] {background:var(--color-surface-2);border-color:transparent}
+#tv-cast-remote .remote-controls {gap:.5rem;border-radius:1.5rem 1.5rem 0 0;border-color:var(--color-line-soft)}
+#tv-cast-remote input[type="range"] {height:2rem;min-width:0;accent-color:var(--color-accent)}
+#tv-cast-remote [data-role="scrubber"] {gap:0}
+#tv-cast-remote [data-role="volume-row"].invisible {display:none}
+#tv-cast-remote .remote-playback {padding-block:.375rem;justify-content:space-evenly}
+#tv-cast-remote .remote-playback button:not([data-role="playpause"]) {background:var(--color-surface-2)}
+#tv-cast-remote [data-role="playpause"] {width:4rem;height:4rem;color:var(--color-on-accent)}
+#tv-cast-remote .remote-footer button {flex:1 1 6rem;min-height:44px;white-space:normal;line-height:1.2;padding:.5rem;font-size:.875rem}
+#tv-cast-remote [data-role="exact-time"] {flex:1;min-width:0}
+@media(max-height:660px) {
+    #tv-cast-remote [data-role="page-now"] {overflow-y:auto;overscroll-behavior:contain}
+    #tv-cast-remote .remote-info {flex:none;overflow-y:visible}
+    #tv-cast-remote .remote-controls {margin-top:auto}
+}

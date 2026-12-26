@@ -80,7 +80,7 @@ const CATALOG_WARMING_PROGRESS_EVENT = "xt:catalog-warming-progress"
 
 const RAIL_ITEM_LIMIT = 20
 const HERO_FOCUS_DEBOUNCE_MS = 80
-const VERTICAL_OFFSET_RATIO = 0.4
+const VERTICAL_OFFSET_RATIO = 0.54
 const CONTINUE_WATCHING_LIVE_CHANNEL_LIMIT = 5
 const CONTINUE_WATCHING_LIVE_CHANNEL_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const HERO_ROTATION_INTERVAL_MS = 10000
@@ -290,6 +290,11 @@ function cachedBackdropUrl(playlistId: string, kind: BackdropKind, id: string | 
   return hit ? backdropFromInfoPayload(hit.data) : null
 }
 
+function cachedSynopsis(playlistId: string, kind: BackdropKind, id: string | number): string | undefined {
+  const info = getCached(playlistId, backdropCacheKind(kind, id))?.data?.info
+  return info?.plot || info?.description || undefined
+}
+
 function requestBackdropInfo(playlistId: string, kind: BackdropKind, id: string | number): Promise<any> {
   return kind === "vod" ? requestVodInfo(playlistId, id) : requestSeriesInfo(playlistId, id)
 }
@@ -471,6 +476,7 @@ function buildContinueWatchingItems(
           eyebrow: railTitle,
           title: name,
           meta: resumeHeroMeta(percent),
+          description: cachedSynopsis(playlistId, "vod", row.id),
           progressPercent: percent,
           imageUrl: backdrop.imageUrl,
           imageKind: backdrop.imageKind,
@@ -527,6 +533,7 @@ function buildContinueWatchingItems(
         eyebrow: railTitle,
         title: name,
         meta: resumeHeroMeta(percent),
+        description: row.seriesId != null ? cachedSynopsis(playlistId, "series", row.seriesId) : undefined,
         progressPercent: percent,
         imageUrl: backdrop.imageUrl,
         imageKind: backdrop.imageKind,
@@ -625,14 +632,16 @@ function buildFavoritesItems(
         ),
     }
     items.push(item)
-    const favFocusKey = cardFocusKey(railId, fav.kind as CardKind, fav.id)
+    const favoriteKind = fav.kind
+    const favFocusKey = cardFocusKey(railId, favoriteKind, fav.id)
     backdropRefs.set(favFocusKey, { kind: fav.kind, id: fav.id })
     heroBuilders.set(favFocusKey, () => {
-      const backdrop = heroBackdropImage(playlistId, fav.kind, fav.id, posterUrl, favFocusKey, onBackdropResolved)
+      const backdrop = heroBackdropImage(playlistId, favoriteKind, fav.id, posterUrl, favFocusKey, onBackdropResolved)
       return {
         eyebrow: railTitle,
         title: name,
         meta: metaForCatalogEntry(lookup),
+        description: cachedSynopsis(playlistId, favoriteKind, fav.id),
         imageUrl: backdrop.imageUrl,
         imageKind: backdrop.imageKind,
         onActivate: () => {
@@ -641,7 +650,7 @@ function buildFavoritesItems(
       }
     })
     const chipInfo = chipInfoForEntry(fav.kind, Number(fav.id), playlistId, fav.kind === "vod" ? vodRows : seriesRows)
-    if (chipInfo) chipInfoByFocusKey.set(cardFocusKey(railId, fav.kind as CardKind, fav.id), chipInfo)
+    if (chipInfo) chipInfoByFocusKey.set(favFocusKey, chipInfo)
   }
   return items
 }
@@ -710,6 +719,7 @@ function buildWatchlistItems(
         eyebrow: railTitle,
         title: name,
         meta: metaForCatalogEntry(lookup),
+        description: cachedSynopsis(playlistId, row.kind, row.id),
         imageUrl: backdrop.imageUrl,
         imageKind: backdrop.imageKind,
         onActivate: () => {
@@ -803,6 +813,7 @@ function buildRecentlyAddedItems(
         eyebrow: railTitle,
         title: name,
         meta: metaForCatalogEntry(entry.row),
+        description: cachedSynopsis(playlistId, entry.kind, entry.row.id),
         imageUrl: backdrop.imageUrl,
         imageKind: backdrop.imageKind,
         onActivate: () => {
@@ -953,7 +964,7 @@ const view: TvView = {
     const scroller = document.createElement("div")
     scroller.className = "h-full overflow-hidden px-[var(--tv-focus-pad)] -mx-[var(--tv-focus-pad)]"
     const track = document.createElement("div")
-    track.className = "flex flex-col gap-10 pb-20"
+    track.className = "flex flex-col gap-5 pb-20"
     scroller.appendChild(track)
 
     const hero = createHero(track)
@@ -1017,7 +1028,7 @@ const view: TvView = {
     const scroller = prepainted?.scroller ?? document.createElement("div")
     scroller.className = "h-full overflow-hidden px-[var(--tv-focus-pad)] -mx-[var(--tv-focus-pad)]"
     const track = prepainted?.track ?? document.createElement("div")
-    track.className = "flex flex-col gap-10 pb-20"
+    track.className = "flex flex-col gap-5 pb-20"
     if (!prepainted) {
       scroller.appendChild(track)
       root.appendChild(scroller)

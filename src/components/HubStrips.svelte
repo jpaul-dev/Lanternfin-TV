@@ -7,6 +7,7 @@
     getHubStrips,
     HUB_STRIPS_EVENT,
   } from "@/scripts/lib/app-settings.js"
+  import HomeSpotlight from "./HomeSpotlight.svelte"
   import ContinueWatching from "./ContinueWatching.svelte"
   import HomeBecauseWatched from './HomeBecauseWatched.svelte'
   import { homeHosted } from '@/scripts/lib/home-client'
@@ -25,6 +26,8 @@
     return () => document.removeEventListener(HUB_STRIPS_EVENT, onChanged)
   })
 </script>
+
+<HomeSpotlight useHistory={strips.some(strip => strip.type === "continue-watching")} />
 
 {#each strips as strip (strip.id)}
   {#if strip.type === "continue-watching"}

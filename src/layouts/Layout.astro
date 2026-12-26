@@ -7,6 +7,7 @@ import CatalogWarmingIndicator from "@/components/CatalogWarmingIndicator.svelte
 import pkg from "../../package.json"
 import { TV_ROUTE_TABLE } from "@/scripts/lib/tv-routes"
 import "../styles/global.css"
+import "../styles/library.css"
 
 interface Props {
   pageTitle?: string
@@ -308,7 +309,13 @@ const appMode = import.meta.env.PUBLIC_APP_MODE || ""
     <div
       class="flex-1 min-h-0 flex flex-col md:flex-row landscape-phone:flex-row"
     >
-      <Sidebar />
+      <Sidebar>
+        {showVersion && (
+          <div id="app-version" class="hidden rail-expanded:block truncate px-2.5 pb-1 text-2xs text-fg-3 tabular-nums">
+            Lanternfin TV v{pkg.version}
+          </div>
+        )}
+      </Sidebar>
       <div
         class="flex-1 min-w-0 min-h-0 flex flex-col order-first md:order-0
                 overflow-x-clip overflow-y-auto custom-scroll"
@@ -316,16 +323,6 @@ const appMode = import.meta.env.PUBLIC_APP_MODE || ""
         <slot />
       </div>
     </div>
-    {
-      showVersion && (
-        <div
-          id="app-version"
-          class="fixed bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))] rounded-full bg-bg/75 backdrop-blur-sm px-2 py-0.5 text-2xs text-fg-3 tabular-nums pointer-events-none"
-        >
-          Lanternfin TV v{pkg.version}
-        </div>
-      )
-    }
     <script>
       import { injectVersion } from "@/scripts/version.js"
       injectVersion()

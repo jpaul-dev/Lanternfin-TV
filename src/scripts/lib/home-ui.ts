@@ -6,10 +6,10 @@ export function openHomeSettings(): void {
   const dialog = document.createElement('dialog')
   dialog.id = 'lanternfin-home-dialog'
   dialog.setAttribute('aria-labelledby', 'lf-home-title')
-  dialog.innerHTML = `<small>LANTERNFIN · AT HOME</small><h2 id="lf-home-title">One library. Every screen.</h2>
+  dialog.innerHTML = `<small>LANTERNFIN · AT HOME</small><h2 id="lf-home-title">Connect to Lanternfin Home</h2>
   <p>Share your saved accounts and movie / episode progress with your household. Each app can still play on its own.</p>
-  <p><small>Connected LG TVs can also use Home for unsupported audio and PGS captions. Install the Home media tools once and keep the computer awake while those files play.</small></p>
-  <div data-form><label for="lf-home-address">Home computer address</label><input id="lf-home-address" value="http://lanternfin.local:47820" autocomplete="off" spellcheck="false"><label for="lf-home-code">Pairing code from your phone or Home launcher</label><input id="lf-home-code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="Enter code"><p><small>On your signed-in phone, open Settings → Manage home connection → Get TV pairing code. Connecting shares this app’s saved Xtream accounts and online M3U playlists with paired household devices. Xtream movie and episode progress syncs across platforms. Local files and downloads stay on this device. Use this HTTP connection on a trusted home network.</small></p><button data-connect>Connect this app</button></div>
+  <details><summary>Audio and captions on LG TVs</summary><small>Install the Home media tools and keep the computer awake to play unsupported audio and PGS captions on LG TVs.</small></details>
+  <div data-form><label for="lf-home-address">Home computer address</label><input id="lf-home-address" value="http://lanternfin.local:47820" autocomplete="off" spellcheck="false"><label for="lf-home-code">Pairing code from your phone or Home launcher</label><input id="lf-home-code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="Enter code"><p><small>Run code.bat or ./code.sh on your Home computer to get a code. Connecting shares this app’s saved Xtream accounts and online M3U playlists with paired household devices. Xtream movie and episode progress syncs across platforms. Local files and downloads stay on this device. Use this HTTP connection on a trusted home network.</small></p><button data-connect>Connect this app</button></div>
   <section data-tv hidden><h3>Pair a TV</h3><p>Choose <b>Sign in with Home</b> on the TV and scan its QR with your phone. For manual pairing, get a code below.</p>
   <button data-tv-code>Get TV pairing code</button><p data-tv-result role="status"></p></section>
   <p data-status role="status"></p><p data-address></p><div data-devices></div>
@@ -19,6 +19,7 @@ export function openHomeSettings(): void {
   const previous = document.activeElement as HTMLElement | null
   let busy = false
   function render() {
+    q("#lf-home-title").textContent = homeEnabled() ? "Manage home connection" : "Connect to Lanternfin Home"
     q('[data-tv]').hidden = !homeEnabled()
     q('[data-form]').hidden = homeEnabled()
     q('[data-sync]').hidden = q('[data-disconnect]').hidden = !homeEnabled()

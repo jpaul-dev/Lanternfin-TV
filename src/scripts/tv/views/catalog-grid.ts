@@ -36,6 +36,8 @@ import {
   type CatalogGroupingIndex,
   type DisplayGroup,
 } from "@/scripts/lib/language-groups.ts"
+import { backdropFromInfoPayload } from "@/scripts/lib/backdrop"
+import { mountCachedImage, releaseCachedImages } from "@/scripts/lib/img-cache"
 import { memoryConservative } from "@/scripts/tv/motion"
 import { parseNamePrefix, effectivePreferredTags } from "@/scripts/lib/language-tags.ts"
 import { buildLanguageChips, LANGUAGE_CHIPS_CLASS } from "@/scripts/lib/entry-card.ts"
@@ -54,6 +56,8 @@ interface CatalogRow {
   year?: string | number | null
   rating?: unknown
   category?: string | null
+  plot?: string
+  genre?: string
   added?: number
   norm?: string
   tmdb?: number | null
@@ -148,7 +152,7 @@ export function createCatalogGridView(kind: CatalogKind): TvView {
       if (!rows.length) return false
 
       const wrap = document.createElement("div")
-      wrap.className = "flex h-full flex-col gap-4"
+      wrap.className = "flex h-full flex-col gap-3"
       const grid = createGrid({ focusSectionId: `tv-${kind}-grid`, railId: `tv-${kind}-grid` })
       const firstWindow = rows.slice(0, PREPAINT_ROW_LIMIT)
       grid.setEntries({
@@ -197,15 +201,65 @@ export function createCatalogGridView(kind: CatalogKind): TvView {
       else discardPrepaint()
 
       const wrap = adopted?.wrap ?? document.createElement("div")
-      wrap.className = "flex h-full flex-col gap-4"
+      wrap.className = "flex h-full flex-col gap-3"
 
       const headingRow = document.createElement("div")
-      headingRow.className = "flex items-baseline gap-4"
+      headingRow.className = "tv-catalog-preview"
       const heading = document.createElement("h1")
-      heading.className = "text-xl font-semibold text-fg"
+      heading.className = "text-xs font-semibold tracking-wide uppercase text-accent"
       const countEl = document.createElement("span")
-      countEl.className = "text-sm text-fg-3 tabular-nums"
-      headingRow.append(heading, countEl)
+      countEl.className = "text-xs text-fg-2 tabular-nums"
+      const kicker = document.createElement("div")
+      kicker.className = "flex items-baseline gap-3"
+      kicker.append(heading, countEl)
+      const previewTitle = document.createElement("h2")
+      previewTitle.className = "truncate text-2xl font-semibold tracking-tight"
+      const previewMeta = document.createElement("p")
+      previewMeta.className = "truncate text-sm text-fg-2"
+      const previewPlot = document.createElement("p")
+      previewPlot.className = "line-clamp-2 text-sm leading-snug text-fg-2"
+      const previewArt = document.createElement("div")
+      previewArt.className = "tv-catalog-art"
+      headingRow.append(previewArt, kicker, previewTitle, previewMeta, previewPlot)
+
+      // Scrolling through thousands of titles must not trigger a request per focus change.
+      // Only read existing provider data. The poster is already cached by the visible card.
+      let artUrl = ""
+      let previewTimer: ReturnType<typeof setTimeout> | undefined
+      function preview(row?: CatalogRow) {
+        clearTimeout(previewTimer)
+        const payload = activePlaylistId && row
+          ? getCached(activePlaylistId, kind + "_info_" + row.id)?.data
+          : null
+        const info = payload?.info
+        previewTitle.textContent = row?.name || ""
+        previewMeta.textContent = row ? [
+          formatCardMeta(row.year, row.rating), info?.genre || row.genre || row.category,
+        ].filter(Boolean).join(" · ") : ""
+        previewPlot.textContent = info?.plot || info?.description || row?.plot || ""
+        headingRow.classList.toggle("is-empty", !row)
+        const backdrop = payload && backdropFromInfoPayload(payload)
+        const url = backdrop || row?.logo || ""
+        if (url === artUrl) return
+        artUrl = url
+        releaseCachedImages(previewArt)
+        previewArt.replaceChildren()
+        if (!url) return
+        const image = document.createElement("img")
+        image.alt = ""
+        image.decoding = "async"
+        image.className = backdrop ? "has-backdrop" : "has-poster"
+        image.addEventListener("error", () => image.remove(), { once: true })
+        previewArt.append(image)
+        mountCachedImage(image, url, backdrop ? "backdrop" : "poster")
+      }
+
+      function queuePreview(event: FocusEvent) {
+        const card = (event.target as HTMLElement).closest<HTMLElement>("[data-grid-index]")
+        if (!card) return
+        clearTimeout(previewTimer)
+        previewTimer = setTimeout(() => preview(displayedRows[Number(card.dataset.gridIndex)]), 80)
+      }
 
       const filterBar = createFilterBar({
         focusSectionId: `tv-${kind}-filters`,
@@ -230,6 +284,7 @@ export function createCatalogGridView(kind: CatalogKind): TvView {
 
       const grid = adopted?.grid ?? createGrid({ focusSectionId: `tv-${kind}-grid`, railId: `tv-${kind}-grid` })
 
+      grid.el.addEventListener("focusin", queuePreview)
       const actionSheet: ActionSheetHandle = createActionSheet(`tv-${kind}-grid-actions-dialog`)
 
       function openCardMenu(row: CatalogRow, name: string): void {
@@ -412,6 +467,7 @@ export function createCatalogGridView(kind: CatalogKind): TvView {
             ? t(config.requiresXtreamKey)
             : t(config.emptyKey)
           displayedRows = []
+          preview()
           chipInfoByRowId = new Map()
           grid.setEntries(EMPTY_GRID_SOURCE, emptyMessage)
           updateHeading(0, 0)
@@ -468,6 +524,7 @@ export function createCatalogGridView(kind: CatalogKind): TvView {
         }
 
         displayedRows = rows
+        preview(rows[0])
         chipInfoByRowId = nextChipInfoByRowId
         // Set before grid.setEntries so the count can never lag behind a card-reconcile that fails or animates.
         const totalCount = languageGroupingEnabled ? ensureGroupingIndex().groupsByKey.size : allRows.length
@@ -706,6 +763,9 @@ export function createCatalogGridView(kind: CatalogKind): TvView {
         document.removeEventListener(LANGUAGE_GROUPING_EVENT, onLanguageSettingsChanged)
         document.removeEventListener(CONTENT_LANGUAGE_EVENT, onLanguageSettingsChanged)
         chipObserver.disconnect()
+        grid.el.removeEventListener("focusin", queuePreview)
+        clearTimeout(previewTimer)
+        releaseCachedImages(previewArt)
         grid.destroy()
         filterBar.destroy()
         actionSheet.destroy()

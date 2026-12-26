@@ -349,6 +349,7 @@ async function checkHousehold() {
   await b.getByRole('link', { name: 'Switch profile' }).click()
   await b.getByRole('button', { name: 'Household', exact: true }).waitFor()
   await b.screenshot({ path: resolve(projectRoot, 'artifacts/home-smoke/viewers.png') })
+  await b.getByText('Add profile',{exact:true}).click()
   await b.getByLabel('New profile').fill('Alex')
   await b.getByRole('button', { name: 'Create profile' }).click()
   await b.waitForURL(base + '/')

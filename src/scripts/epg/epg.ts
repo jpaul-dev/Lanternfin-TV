@@ -46,7 +46,11 @@ const CAT_RECENTS = "__recents__"
 const PX_PER_HOUR = 200
 const HOURS_VISIBLE = 6
 const ROW_HEIGHT = Math.max(44, Math.round(64 * getDensityFactor()))
-const CHANNEL_COL_WIDTH = 240
+// Keep the sticky channel name under 40% of a narrow screen so the time grid stays usable.
+function channelColumnWidth() {
+  return Math.min(240, Math.max(112, Math.floor(window.innerWidth * .36)))
+}
+let channelWidth = channelColumnWidth()
 const MAX_CHANNELS = 150
 const DAY_MS = 24 * 60 * 60 * 1000
 const CATCHUP_LOOKBACK_DAYS = 7
@@ -118,7 +122,7 @@ function renderEpgSkeletonInto(target, label) {
   const HOURS = 6
   const HEADER_H = 40
   const ROW_H = Math.max(44, Math.round(64 * getDensityFactor()))
-  const CHANNEL_W = 240
+  const CHANNEL_W = channelWidth
   const HOUR_W = 200
   // Calculate rows needed to fill the viewport. Falls back to a generous
   // default for hidden/zero-height containers (initial paint, TV).
@@ -360,7 +364,7 @@ function renderChannelRow(channel, programmesForRow) {
   const info = document.createElement("div")
   info.className =
     "shrink-0 sticky left-0 z-10 bg-bg flex items-center gap-2 px-3 border-r border-line"
-  info.style.width = `${CHANNEL_COL_WIDTH}px`
+  info.style.width = `${channelWidth}px`
 
   const logo = document.createElement("div")
   logo.className =
@@ -523,7 +527,7 @@ function renderNowLine() {
   line.dataset.nowLine = ""
   line.className =
     "epg-now-line absolute top-0 bottom-0 w-px bg-accent pointer-events-none z-20"
-  line.style.left = `${CHANNEL_COL_WIDTH + x}px`
+  line.style.left = `${channelWidth + x}px`
   bodyEl.appendChild(line)
 }
 
@@ -731,11 +735,12 @@ function render() {
   hideStatus()
 
   // Width of the grid content (channel col + visible time)
-  const totalWidth = CHANNEL_COL_WIDTH + HOURS_VISIBLE * PX_PER_HOUR
+  const totalWidth = channelWidth + HOURS_VISIBLE * PX_PER_HOUR
   // Apply width to the inner sliding rail in case CSS hasn't.
   bodyEl.style.minWidth = `${totalWidth}px`
   headerInner.parentElement.style.minWidth = `${totalWidth}px`
 
+  headerInner.previousElementSibling.style.width = channelWidth + "px"
   renderTimeHeader()
 
   // Reset windowed render state
@@ -1004,7 +1009,19 @@ async function init() {
   }
 
   render()
+  if (gridEl && gridEl.clientWidth < 600) gridEl.scrollLeft = nowScrollOffset()
 }
+
+function nowScrollOffset() {
+  // The sticky label covers part of the scroller. Only centre in the exposed time range.
+  return Math.max(0, timeToX(Date.now()) - Math.max(0, gridEl.clientWidth - channelWidth) / 3)
+}
+window.addEventListener("resize", () => {
+  const width = channelColumnWidth()
+  if (width === channelWidth) return
+  channelWidth = width
+  if (!gridEl?.classList.contains("hidden") && programmes.size && channels.length) render()
+})
 
 refreshBtn?.addEventListener("click", () => {
   if (activePlaylistId) invalidateEpgPlaylist(activePlaylistId)
@@ -1018,11 +1035,7 @@ nowBtn?.addEventListener("click", () => {
   updateDayLabel()
   if (programmes.size && channels.length) render()
   // Centre the now-line about a third in from the left of the visible width.
-  const visible = gridEl.clientWidth || 0
-  const target = Math.max(
-    0,
-    CHANNEL_COL_WIDTH + timeToX(Date.now()) - Math.max(120, visible / 3)
-  )
+  const target = nowScrollOffset()
   try {
     gridEl.scrollTo({ left: target, behavior: "smooth" })
   } catch {

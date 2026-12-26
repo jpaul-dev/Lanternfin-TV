@@ -1,4 +1,4 @@
-// Corner pill surfacing lib/catalog.js's background warmup progress on TV.
+// Compact header status for lib/catalog.js's background warmup progress on TV.
 
 import { t, LOCALE_EVENT } from "@/scripts/lib/i18n"
 import { KIND_ORDER } from "@/scripts/lib/kinds"
@@ -18,11 +18,7 @@ function ensurePill(): HTMLDivElement {
   pill.id = "tv-warmup-indicator"
   pill.setAttribute("role", "status")
   pill.setAttribute("aria-live", "polite")
-  pill.className =
-    "fixed z-9000 hidden items-center gap-2 rounded-full border border-line bg-bg/90 px-3.5 py-2 " +
-    "text-xs text-fg-2 backdrop-blur-md pointer-events-none"
-  pill.style.bottom = "max(1rem, calc(env(safe-area-inset-bottom) + var(--xt-tv-overscan, 0) * 1vh))"
-  pill.style.right = "max(1rem, calc(env(safe-area-inset-right) + var(--xt-tv-overscan, 0) * 1vw))"
+  pill.className = "hidden min-w-0 items-center gap-2 text-fg-2 pointer-events-none"
 
   const dot = document.createElement("span")
   dot.className = "tv-warmup-dot size-2 shrink-0 rounded-full bg-accent"
@@ -30,8 +26,9 @@ function ensurePill(): HTMLDivElement {
 
   const text = document.createElement("span")
 
+  text.className = "min-w-0 truncate"
   pill.append(dot, text)
-  document.body.appendChild(pill)
+  document.querySelector("#tv-nav .tv-brand")?.appendChild(pill)
   pillEl = pill
   dotEl = dot
   textEl = text
@@ -45,6 +42,8 @@ function updateText(): void {
 
 function show(): void {
   const pill = ensurePill()
+  const clock = document.getElementById("tv-clock")
+  if (clock) clock.hidden = true
   pill.classList.remove("hidden")
   pill.classList.add("flex")
   if (dotEl) dotEl.dataset.state = "pending"
@@ -54,6 +53,8 @@ function scheduleHide(): void {
   if (hideTimer) clearTimeout(hideTimer)
   hideTimer = setTimeout(() => {
     hideTimer = null
+    const clock = document.getElementById("tv-clock")
+    if (clock) clock.hidden = false
     pillEl?.classList.add("hidden")
     pillEl?.classList.remove("flex")
   }, HOLD_AFTER_DONE_MS)
@@ -81,12 +82,6 @@ function onWarmed(): void {
   scheduleHide()
 }
 
-// The pill is appended straight to <body>, outside any ClientRouter-persisted
-// element, so a swap drops it - reattach once the new document has settled.
-function reattach(): void {
-  if (pillEl && !pillEl.isConnected) document.body.appendChild(pillEl)
-}
-
 export function mountTvWarmupIndicator(): void {
   if (mounted) return
   mounted = true
@@ -94,5 +89,4 @@ export function mountTvWarmupIndicator(): void {
   document.addEventListener("xt:catalog-warming-progress", onWarmingProgress)
   document.addEventListener("xt:catalog-warmed", onWarmed)
   document.addEventListener(LOCALE_EVENT, updateText)
-  document.addEventListener("astro:page-load", reattach)
 }

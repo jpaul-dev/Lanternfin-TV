@@ -7,7 +7,7 @@ import {
   IconCalendarTime,
   IconDownload,
   IconSettings,
-  IconLayoutGrid,
+  IconDots,
   IconSearch,
   IconSparkles,
   IconStar,
@@ -48,7 +48,7 @@ const moreItems = [
   { href: "/settings",       key: "nav.settings",      label: "Settings",       Icon: IconSettings, match: (p) => p === "/settings"  || p.startsWith("/settings/") },
 ]
 
-const moreActive = moreItems.some((i) => i.match(path))
+const moreActive = path === "/search" || path.startsWith("/search/") || moreItems.some((i) => i.match(path))
 const settingsActive = path === "/settings" || path.startsWith("/settings/")
 ---
 
@@ -261,6 +261,7 @@ const settingsActive = path === "/settings" || path.startsWith("/settings/")
       </span>
     </a>
   </div>
+  <slot />
 </aside>
 
 <!-- Portrait phone bottom nav. -->
@@ -382,8 +383,8 @@ const settingsActive = path === "/settings" || path.startsWith("/settings/")
   </div>
 
   <!-- Tab row: 2 destinations | More | 2 destinations. -->
-  <div class="flex items-stretch border-t border-line">
-    {tabItems.slice(0, 2).map(({ href, key, label, Icon, match }) => {
+  <div class="mobile-tab-row flex items-stretch border-t border-line">
+    {tabItems.map(({ href, key, label, Icon, match }) => {
       const active = match(path)
       return (
         <a
@@ -418,6 +419,7 @@ const settingsActive = path === "/settings" || path.startsWith("/settings/")
 
     <button
       id="mobile-more-btn"
+      aria-current={moreActive ? "true" : undefined}
       type="button"
       aria-label="More"
       aria-controls="mobile-more-panel"
@@ -432,12 +434,12 @@ const settingsActive = path === "/settings" || path.startsWith("/settings/")
         moreActive ? "text-fg" : "text-fg-3 hover:text-fg",
       ]}>
       <span class="relative inline-flex shrink-0">
-        <IconLayoutGrid
+        <IconDots
           aria-hidden="true"
           stroke={moreActive ? 2 : 1.75}
           class:list={[
             "size-5 shrink-0 transition-transform duration-200 ease-out",
-            "group-aria-expanded:scale-110 group-aria-expanded:rotate-45",
+            "group-aria-expanded:scale-110 group-aria-expanded:rotate-90",
             moreActive ? "text-accent" : "text-fg-3",
           ]}
         />
@@ -458,38 +460,6 @@ const settingsActive = path === "/settings" || path.startsWith("/settings/")
       </span>
     </button>
 
-    {tabItems.slice(2).map(({ href, key, label, Icon, match }) => {
-      const active = match(path)
-      return (
-        <a
-          href={href}
-          aria-label={label}
-          aria-current={active ? "page" : undefined}
-          data-i18n-attr={`aria-label:${key}`}
-          class:list={[
-            "flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5",
-            "min-h-14 px-0.5 sm:px-1 py-2 rounded-lg",
-            "transition-[color,background-color,transform] duration-150 outline-none",
-            "focus-visible:bg-surface-2 active:scale-[0.96]",
-            active ? "text-fg" : "text-fg-3 hover:text-fg",
-          ]}>
-          <Icon
-            aria-hidden="true"
-            stroke={active ? 2 : 1.75}
-            class:list={[
-              "size-5 shrink-0",
-              active ? "text-accent" : "text-fg-3",
-            ]}
-          />
-          <span data-i18n={key} class:list={[
-            "text-2xs leading-none truncate max-w-full",
-            active ? "font-medium" : "font-normal",
-          ]}>
-            {label}
-          </span>
-        </a>
-      )
-    })}
   </div>
 </nav>
 
@@ -701,7 +671,7 @@ const settingsActive = path === "/settings" || path.startsWith("/settings/")
     document.documentElement.toggleAttribute("data-sidebar-collapsed", collapsed)
     try {
       localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0")
-    } catch {}
+    } catch { /* Session-only if storage is blocked. */ }
     refreshCollapseToggle()
     railAnimationTimeout = setTimeout(clearRailAnimating, 500)
   })

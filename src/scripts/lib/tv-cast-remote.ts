@@ -119,7 +119,7 @@ function buildSkeleton(dialog: HTMLDialogElement): void {
 
       <div data-role="busy" class="hidden h-0.5 shrink-0 bg-line/40 dl-bar-indeterminate"></div>
 
-      <div class="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 short-viewport:gap-3">
+      <div class="remote-info relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 short-viewport:gap-3">
         <div data-role="poster" class="hidden justify-center pt-1 short-viewport:!hidden">
           <img data-role="poster-img" alt="" class="max-h-[min(34dvh,13rem)] w-auto rounded-lg object-contain shadow-lg ring-1 ring-inset ring-line/60" />
         </div>
@@ -171,7 +171,7 @@ function buildSkeleton(dialog: HTMLDialogElement): void {
         </button>
       </div>
 
-      <div class="relative flex shrink-0 flex-col gap-3 border-t border-line bg-surface px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] short-viewport:gap-2 short-viewport:pt-2">
+      <div class="remote-controls relative flex shrink-0 flex-col gap-3 border-t border-line bg-surface px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] short-viewport:gap-2 short-viewport:pt-2">
         <div data-role="scrubber" class="flex flex-col gap-1.5">
           <input data-role="seek-range" disabled type="range" min="0" max="0" step="1" value="0" class="h-1.5 w-full cursor-pointer accent-accent" />
           <div class="flex items-center justify-between text-xs tabular-nums text-fg-3">
@@ -192,7 +192,7 @@ function buildSkeleton(dialog: HTMLDialogElement): void {
           <span data-role="live-elapsed-value" class="tabular-nums"></span>
         </div>
 
-        <div class="flex items-center justify-center gap-1 sm:gap-2">
+        <div class="remote-playback flex items-center justify-center gap-1 sm:gap-2">
           <button type="button" data-role="prev" class="${TRANSPORT_BUTTON_CLASS}">${ICON_PLAYER_TRACK_PREV}</button>
           <button type="button" data-role="back30" class="${TRANSPORT_BUTTON_CLASS}">${ICON_REWIND_BACKWARD_30}</button>
           <button type="button" data-role="playpause" class="mx-1 grid min-h-14 min-w-14 place-items-center rounded-full bg-accent text-on-accent hover:brightness-110 focus-visible:brightness-110"></button>
@@ -205,7 +205,7 @@ function buildSkeleton(dialog: HTMLDialogElement): void {
           <input data-role="volume-range" type="range" min="0" max="1" step="0.05" value="1" class="h-1.5 flex-1 cursor-pointer accent-accent" />
         </div>
 
-        <div class="flex flex-col gap-2 short-viewport:flex-row">
+        <div class="remote-footer flex flex-wrap gap-2 short-viewport:flex-row">
           <button type="button" data-role="footer-open" class="btn hidden short-viewport:flex-1"></button>
           <button type="button" data-role="footer-disconnect" class="btn short-viewport:flex-1" title="Disconnect the phone. Keep the TV playing.">Use this phone</button>
           <button type="button" data-role="footer-stop" class="btn-danger short-viewport:flex-1"></button>

@@ -45,11 +45,11 @@ const RATING_STAR_SVG =
   '<path d="M12 17.75l-6.18 3.25 1.18-6.88L2 9.25l6.91-1L12 2l3.09 6.25 6.91 1-5 4.87 1.18 6.88z"/></svg>'
 
 const ACTION_BASE_CLASS =
-  "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-2xl px-4 text-sm font-semibold outline-none " +
+  "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold outline-none " +
   "tv-focus-inset disabled:opacity-40"
 
 function actionVariantClass(action: DetailAction): string {
-  if (action.primary) return "bg-accent text-bg hover:opacity-90"
+  if (action.primary) return "tv-action-primary bg-accent text-bg hover:opacity-90"
   if (action.pressed) return "bg-surface-3 text-accent"
   return "bg-surface-2 text-fg hover:bg-surface-3"
 }
@@ -96,16 +96,16 @@ export function createDetailChrome(root: HTMLElement): DetailChromeHandle {
   if (existing) return existing
 
   const el = document.createElement("div")
-  el.className = "flex flex-col gap-6 pb-20"
+  el.className = "flex flex-col gap-4 pb-20"
 
   const heroSection = document.createElement("section")
   heroSection.className =
-    "relative isolate min-h-[18rem] w-full overflow-hidden rounded-2xl bg-black/40 tv-edge-mask"
+    "relative isolate min-h-[14rem] w-full overflow-hidden rounded-2xl bg-black/40 tv-edge-mask"
 
   const heroSkeleton = document.createElement("div")
-  heroSkeleton.className = "flex h-full items-end gap-6 p-6"
+  heroSkeleton.className = "flex h-full items-center gap-5 p-4"
   heroSkeleton.append(
-    buildSkeletonBlock("aspect-[2/3] w-44 shrink-0"),
+    buildSkeletonBlock("aspect-[2/3] w-32 shrink-0"),
     (() => {
       const column = document.createElement("div")
       column.className = "flex flex-1 flex-col gap-3"
@@ -126,7 +126,7 @@ export function createDetailChrome(root: HTMLElement): DetailChromeHandle {
   // Tint blends into an opaque bg first, so the alpha ramp matches the pre-ambient gradient exactly.
   gradientLeft.style.backgroundImage =
     "linear-gradient(to right, var(--color-bg), " +
-    "color-mix(in oklab, color-mix(in oklab, var(--color-bg), var(--tv-ambient, var(--color-bg)) 20%) 70%, transparent), " +
+    "color-mix(in oklab, color-mix(in oklab, var(--color-bg), var(--tv-ambient, var(--color-bg)) 20%) 82%, transparent) 60%, " +
     "transparent)"
   const gradientBottom = document.createElement("div")
   gradientBottom.className = "absolute inset-0"
@@ -134,10 +134,10 @@ export function createDetailChrome(root: HTMLElement): DetailChromeHandle {
     "linear-gradient(to top, color-mix(in oklab, var(--color-bg) 50%, transparent), var(--tv-ambient-soft, transparent), transparent)"
 
   const heroContent = document.createElement("div")
-  heroContent.className = "relative flex h-full items-end gap-6 p-6"
+  heroContent.className = "relative flex h-full items-center gap-5 p-4"
 
   const posterWrap = document.createElement("div")
-  posterWrap.className = "isolate aspect-[2/3] w-44 shrink-0 overflow-hidden rounded-xl bg-black/40"
+  posterWrap.className = "isolate aspect-[2/3] w-32 shrink-0 overflow-hidden rounded-xl bg-black/40"
   posterWrap.style.viewTransitionName = "tv-active-poster"
   // Same dark drop shadow as shadow-lg, plus a soft glow lit by the artwork's ambient colour.
   posterWrap.style.boxShadow =
@@ -147,7 +147,7 @@ export function createDetailChrome(root: HTMLElement): DetailChromeHandle {
   textBlock.className = "flex max-w-2xl flex-1 flex-col gap-2"
 
   const titleEl = document.createElement("h1")
-  titleEl.className = "line-clamp-2 text-2xl font-semibold text-fg"
+  titleEl.className = "line-clamp-2 text-2xl font-semibold tracking-tight text-fg"
 
   const subtitleEl = document.createElement("p")
   subtitleEl.className = "text-sm text-fg-2"
@@ -159,7 +159,7 @@ export function createDetailChrome(root: HTMLElement): DetailChromeHandle {
   descriptionWrap.id = DESCRIPTION_FOCUS_SECTION_ID
   descriptionWrap.className = "flex flex-col items-start gap-1"
   const descriptionEl = document.createElement("p")
-  descriptionEl.className = "line-clamp-3 max-w-xl text-sm text-fg-2"
+  descriptionEl.className = "line-clamp-3 max-w-lg text-sm text-fg-2"
   const moreButton = document.createElement("button")
   moreButton.type = "button"
   moreButton.className =

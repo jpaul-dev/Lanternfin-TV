@@ -543,7 +543,7 @@ function activeIsInRail(page: Page) {
   }))
 }
 
-test("D-pad Up/Down stays inside the TV nav rail", async ({ page }) => {
+test("D-pad Left/Right stays inside the TV header", async ({ page }) => {
   await mockProvider(page)
   await seedTvState(page)
   await page.goto("/tv/settings")
@@ -553,7 +553,7 @@ test("D-pad Up/Down stays inside the TV nav rail", async ({ page }) => {
   expect(railCount).toBeGreaterThan(2)
 
   for (let index = 0; index < railCount; index++) {
-    for (const key of ["ArrowDown", "ArrowUp"] as const) {
+    for (const key of ["ArrowRight", "ArrowLeft"] as const) {
       await focusRailItem(page, index)
       await page.keyboard.press(key)
       const after = await activeIsInRail(page)
@@ -562,18 +562,73 @@ test("D-pad Up/Down stays inside the TV nav rail", async ({ page }) => {
   }
 })
 
-test("Right leaves the rail into the page, Left returns to the rail", async ({ page }) => {
+test("Down returns to the page and Left at the edge still opens the header", async ({ page }) => {
   await mockProvider(page)
   await seedTvState(page)
   await page.goto("/tv/settings")
   await page.waitForSelector(SETTINGS_ROWS)
 
   await focusRailItem(page, 0)
-  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("ArrowDown")
   expect((await activeIsInRail(page)).inRail).toBe(false)
 
   await page.keyboard.press("ArrowLeft")
   expect((await activeIsInRail(page)).inRail).toBe(true)
+})
+
+test("Up opens the current section tab and Down restores the exact settings row", async ({ page }) => {
+  await mockProvider(page)
+  await seedTvState(page)
+  await page.goto("/tv/settings")
+  const row = page.locator(SETTINGS_ROWS).first()
+  await row.focus()
+  await page.keyboard.press("ArrowUp")
+  await expect(page.locator('#tv-nav [aria-current="page"]')).toBeFocused()
+  await page.keyboard.press("ArrowLeft")
+  await expect(page.locator('#tv-nav a[href="/tv/downloads"]')).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(row).toBeFocused()
+})
+
+test("catalog loading status stays in the header and leaves playback cards uncovered", async ({ page }) => {
+  await mockProvider(page)
+  await seedTvState(page, seedTvContent)
+  await page.goto("/tv")
+  await page.waitForSelector(RAIL_ITEMS)
+  await seedCatalogCache(page)
+  await page.goto("/tv")
+  await waitForHomeRails(page)
+  await page.evaluate(() => document.dispatchEvent(new Event("xt:catalog-warming-start")))
+  await expect(page.locator("#tv-nav #tv-warmup-indicator")).toBeVisible()
+  await expect(page.locator("#tv-clock")).toBeHidden()
+  await page.evaluate(() => document.dispatchEvent(new Event("xt:catalog-warmed")))
+  await expect(page.locator("#tv-clock")).toBeVisible()
+})
+
+test("a search can be narrowed to a kind and reset without losing the query", async ({ page }) => {
+  await mockProvider(page)
+  await seedTvState(page, seedTvContent)
+  await page.goto("/tv")
+  await page.waitForSelector(RAIL_ITEMS)
+  await seedCatalogCache(page)
+  await page.goto("/tv/search")
+  const field = page.locator("#tv-main input").first()
+  await field.fill("Movie")
+  const scope = page.locator('[data-focus-key="search:scope:vod"]')
+  await expect(scope).toBeVisible()
+  await scope.focus()
+  await page.keyboard.press("Enter")
+  await expect(scope).toHaveAttribute("aria-pressed", "true")
+  await expect(page.locator('[data-focus-key^="tv-search-movies:"]').first()).toBeVisible()
+  await expect(page.locator('[data-focus-key^="tv-search-channels:"]').first()).toBeHidden()
+  await page.keyboard.press("ArrowLeft")
+  await expect(page.locator('[data-focus-key="search:scope:live"]')).toBeFocused()
+  await page.keyboard.press("ArrowLeft")
+  await expect(page.locator('[data-focus-key="search:scope:all"]')).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(page.locator('[data-focus-key="search:scope:all"]')).toHaveAttribute("aria-pressed", "true")
+  await expect(page.locator('[data-focus-key^="tv-search-channels:"]').first()).toBeVisible()
+  await expect(field).toHaveValue("Movie")
 })
 
 test("focus restore waits for an asynchronously populated view", async ({ page }) => {

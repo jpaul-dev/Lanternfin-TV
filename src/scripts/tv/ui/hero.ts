@@ -25,6 +25,7 @@ export interface HeroItem {
   eyebrow: string
   title: string
   meta: string
+  description?: string
   progressPercent?: number | null
   imageUrl?: string | null
   imageKind?: "poster" | "logo" | "backdrop" | "banner"
@@ -71,13 +72,13 @@ export function backdropKeyFor(imageUrl: string | null | undefined, imageKind: s
 }
 
 export function textSignatureFor(item: HeroItem): string {
-  return `${item.eyebrow} ${item.title} ${item.meta} ${item.progressPercent ?? ""}`
+  return `${item.eyebrow} ${item.title} ${item.meta} ${item.description ?? ""} ${item.progressPercent ?? ""}`
 }
 
 export function createHero(root: HTMLElement): HeroHandle {
   const section = document.createElement("section")
   section.className =
-    "relative isolate h-[40vh] min-h-[13rem] w-full shrink-0 overflow-hidden rounded-2xl bg-black/40 tv-edge-mask"
+    "relative isolate h-[34vh] min-h-[11rem] w-full shrink-0 overflow-hidden rounded-2xl bg-black/40 tv-edge-mask"
 
   const backdropWrap = document.createElement("div")
   backdropWrap.className = "absolute inset-0"
@@ -87,7 +88,7 @@ export function createHero(root: HTMLElement): HeroHandle {
   // Tint blends into an opaque bg first, so the alpha ramp matches the pre-ambient gradient exactly.
   gradientLeft.style.backgroundImage =
     "linear-gradient(to right, var(--color-bg), " +
-    "color-mix(in oklab, color-mix(in oklab, var(--color-bg), var(--tv-ambient, var(--color-bg)) 20%) 75%, transparent), " +
+    "color-mix(in oklab, color-mix(in oklab, var(--color-bg), var(--tv-ambient, var(--color-bg)) 20%) 80%, transparent) 45%, " +
     "transparent)"
   const gradientBottom = document.createElement("div")
   gradientBottom.className = "absolute inset-0"
@@ -95,14 +96,17 @@ export function createHero(root: HTMLElement): HeroHandle {
     "linear-gradient(to top, color-mix(in oklab, var(--color-bg) 40%, transparent), var(--tv-ambient-soft, transparent), transparent)"
 
   const textBlock = document.createElement("div")
-  textBlock.className = "relative flex h-full max-w-xl flex-col justify-end gap-2 p-6"
+  textBlock.className = "relative flex h-full max-w-xl flex-col justify-center gap-1.5 p-5"
 
   const eyebrow = document.createElement("p")
   eyebrow.className = "min-h-4 text-xs font-semibold uppercase tracking-wide text-accent"
   const title = document.createElement("h1")
-  title.className = "line-clamp-2 min-h-[4.5rem] text-3xl font-semibold text-fg"
+  title.className = "line-clamp-2 text-3xl font-semibold tracking-tight text-fg"
   const meta = document.createElement("p")
   meta.className = "min-h-5 text-sm text-fg-2"
+
+  const description = document.createElement("p")
+  description.className = "line-clamp-2 text-sm leading-snug text-fg-2"
 
   const progressTrack = document.createElement("div")
   progressTrack.className = "mt-1 h-1.5 w-48 max-w-full overflow-hidden rounded-full bg-white/15"
@@ -119,7 +123,7 @@ export function createHero(root: HTMLElement): HeroHandle {
   activateButton.className = "absolute inset-0 z-10 rounded-2xl outline-none tv-focus-ring"
   activateButton.hidden = true
 
-  textBlock.append(eyebrow, title, meta, progressTrack)
+  textBlock.append(eyebrow, title, meta, description, progressTrack)
   section.append(backdropWrap, gradientLeft, gradientBottom, textBlock, activateButton)
   root.appendChild(section)
 
@@ -278,6 +282,8 @@ export function createHero(root: HTMLElement): HeroHandle {
     eyebrow.textContent = item.eyebrow
     title.textContent = item.title
     meta.textContent = item.meta
+    description.textContent = item.description || ""
+    description.hidden = !item.description
     if (item.progressPercent != null && item.progressPercent > 0) {
       progressTrack.hidden = false
       progressFill.style.width = `${Math.max(0, Math.min(100, item.progressPercent))}%`
@@ -359,6 +365,8 @@ export function createHero(root: HTMLElement): HeroHandle {
     eyebrow.textContent = ""
     title.textContent = ""
     meta.textContent = ""
+    description.textContent = ""
+    description.hidden = true
     progressTrack.hidden = true
     backdropGeneration++
     currentBackdropKey = ""

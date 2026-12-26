@@ -519,6 +519,7 @@ let pendingFocusIdx = -1
 function mountVirtualList(items) {
   if (!spacer || !viewport || !listEl) return
   filtered = items || []
+  previewChannel(filtered.find(ch => !ch.unresolved))
   spacer.style.height = `${filtered.length * ROW_H}px`
 
   if (listEl.scrollTop > filtered.length * ROW_H) listEl.scrollTop = 0
@@ -527,15 +528,78 @@ function mountVirtualList(items) {
   renderVirtual()
 }
 
+// Reuse the playlist's XMLTV cache. Scrolling must never make one request per channel.
+const channelView = document.getElementById("channel-view")
+const channelBrowser = document.getElementById("channel-browser")
+const guideTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
+let preferGuide = true
+try { preferGuide = localStorage.getItem("lf_channel_view") !== "list" } catch { /* Storage is optional. */ }
+function syncChannelView() {
+  if (!channelView || !channelBrowser) return
+  const available = Boolean(activePlaylistId && getProgrammesSync(activePlaylistId)?.programmes?.size)
+  const mode = available && preferGuide ? "guide" : "list"
+  if (channelView.hidden === !available && channelBrowser.dataset.view === mode) return
+  channelView.hidden = !available
+  channelBrowser.dataset.view = mode
+  for (const button of channelView.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.view === mode))
+  }
+}
+channelView?.addEventListener("click", (event) => {
+  const button = event.target instanceof Element && event.target.closest("button")
+  if (!button) return
+  preferGuide = button.dataset.view === "guide"
+  try { localStorage.setItem("lf_channel_view", button.dataset.view) } catch { /* Keep this session’s selection. */ }
+  refreshNowSlots()
+})
+
+// An idle player doubles as a programme preview. Focus never starts playback.
+let featuredChannel
+function previewChannel(channel) {
+  const card = document.getElementById("guide-preview")
+  if (!card) return
+  featuredChannel = channel
+  const state = activePlaylistId ? getProgrammesSync(activePlaylistId) : null
+  const { current, next } = computeNowNext(state?.programmes, channel, activePlaylistId)
+  card.hidden = !channel || channel.unresolved || !current
+  if (card.hidden) {
+    card.onclick = null
+    return
+  }
+  card.querySelector("[data-station]").textContent = channel.name
+  card.querySelector("strong").textContent = current.title
+  card.querySelector("[data-hours]").textContent = formatTimeRange(current.start, current.stop)
+  card.querySelector("[data-following]").textContent = next ? t("detail.upNext") + " · " + next.title : ""
+  card.style.setProperty("--elapsed", current.progress * 100 + "%")
+  card.onclick = () => play(channel.id, channel.name)
+}
+
+function guideCell(programme, isCurrent) {
+  const cell = document.createElement("span")
+  cell.className = "guide-cell"
+  if (!programme) {
+    cell.textContent = "—"
+    return cell
+  }
+  const title = document.createElement("strong")
+  title.textContent = programme.title
+  const time = document.createElement("time")
+  time.dateTime = new Date(programme.start).toISOString()
+  time.textContent = guideTime.format(programme.start)
+  cell.append(title, time)
+  if (isCurrent) cell.style.setProperty("--elapsed", programme.progress * 100 + "%")
+  return cell
+}
+
 function paintNowSlot(slot, playBtn, ch) {
   if (!slot) return
   slot.replaceChildren()
   const state = activePlaylistId ? getProgrammesSync(activePlaylistId) : null
   if (!state) return
   const { current, next } = computeNowNext(state.programmes, ch, activePlaylistId)
-  if (!current && !next) return
-
-  if (current) {
+  if (channelBrowser?.dataset.view === "guide") {
+    slot.append(guideCell(current, true), guideCell(next, false))
+  } else if (current) {
     const line = document.createElement("div")
     line.className = "channel-now"
     line.textContent = current.title
@@ -568,6 +632,8 @@ function paintNowSlot(slot, playBtn, ch) {
 }
 
 function refreshNowSlots() {
+  syncChannelView()
+  previewChannel(featuredChannel)
   if (!viewport) return
   for (const row of viewport.querySelectorAll(".channel-row")) {
     const idx = Number(row.dataset.idx)
@@ -595,6 +661,7 @@ function buildHevcBadge() {
 }
 
 function renderVirtual() {
+  syncChannelView()
   if (!listEl || !viewport) return
   const scrollTop = listEl.scrollTop
   // Cap at viewport height: prevents runaway render if listEl ever loses its bounded layout.
@@ -634,6 +701,11 @@ function renderVirtual() {
       playBtn.setAttribute("aria-disabled", "true")
     }
     playBtn.onclick = () => play(ch.id, ch.name)
+    const preview = () => {
+      if (featuredChannel !== ch && document.getElementById("player")?.hasAttribute("hidden")) previewChannel(ch)
+    }
+    playBtn.addEventListener("focus", preview)
+    playBtn.addEventListener("pointerenter", event => { if (event.pointerType === "mouse") preview() })
 
     const logo = document.createElement("div")
     logo.className =
@@ -678,7 +750,7 @@ function renderVirtual() {
     playBtn.appendChild(logo)
 
     const wrap = document.createElement("div")
-    wrap.className = "min-w-0 flex-1"
+    wrap.className = "channel-identity min-w-0 flex-1"
     const nameRow = document.createElement("div")
     nameRow.className = "flex min-w-0 items-center gap-1.5"
     const nameEl = document.createElement("div")
@@ -687,7 +759,7 @@ function renderVirtual() {
     nameRow.appendChild(nameEl)
     if (shouldWarnHevc(ch.name)) nameRow.appendChild(buildHevcBadge())
     const meta = document.createElement("div")
-    meta.className = "truncate text-xs text-fg-3 tabular-nums"
+    meta.className = "channel-meta truncate text-xs text-fg-3 tabular-nums"
     meta.textContent = `${fmtChannelIdentity(ch.chno, ch.id)}${ch.category ? ` · ${ch.category}` : ""}`
     wrap.append(nameRow, meta)
     const nowSlot = document.createElement("div")

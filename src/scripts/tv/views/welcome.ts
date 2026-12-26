@@ -14,6 +14,17 @@ const welcome: TvView = {
             <a href="/tv/login">Add a playlist instead</a>
           </div>
         </div>
+        <div class="tv-welcome-art" aria-hidden="true">
+          <div class="tv-welcome-screen">
+            <img src="/favicon.svg" alt="">
+            <div><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="tv-welcome-phone">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12l4 4L19 6" />
+            </svg>
+          </div>
+        </div>
       </div>`
     root.querySelector("button")!.onclick = () => openTVHomeSignin("android")
     return () => root.replaceChildren()
