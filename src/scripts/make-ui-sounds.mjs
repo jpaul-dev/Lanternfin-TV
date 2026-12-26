@@ -1,5 +1,4 @@
-// Synthesizes ui-nav / ui-select / ui-confirm in public/sounds/ (ui-launch.wav
-// is a recording, see the README there). Run: node ./src/scripts/make-ui-sounds.mjs
+// Generate the Lanternfin navigation sounds with node src/scripts/make-ui-sounds.mjs.
 
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -67,26 +66,17 @@ function render(durationMs, peak, partials) {
   return samples
 }
 
-// Focus tick: muted woodblock "thock".
-const nav = render(60, 0.16, [
-  { freq: 1975, gain: 1.0, attackMs: 1.5, decayTauMs: 9 },
-  { freq: 987.5, gain: 0.45, attackMs: 1.5, decayTauMs: 14 },
+// Short remote cues leave room for the programme audio.
+const nav = render(42, 0.09, [
+  { freq: 684, gain: 1, attackMs: 3, decayTauMs: 8 },
 ])
-
-// Activation: upward micro-arp, F#5 to C#6.
-const select = render(140, 0.18, [
-  { freq: 740, gain: 1.0, attackMs: 2, decayTauMs: 28 },
-  { freq: 1480, gain: 0.16, attackMs: 2, decayTauMs: 20 },
-  { freq: 1108.7, gain: 0.85, attackMs: 2, decayTauMs: 34, startMs: 48 },
-  { freq: 2217.4, gain: 0.12, attackMs: 2, decayTauMs: 22, startMs: 48 },
+const select = render(80, 0.12, [
+  { freq: 456, gain: 1, attackMs: 3, decayTauMs: 16 },
+  { freq: 684, gain: 0.3, attackMs: 4, decayTauMs: 18 },
 ])
-
-// Confirm: warm C5+E5 dyad with bell partials.
-const confirm = render(260, 0.18, [
-  { freq: 523.25, gain: 1.0, attackMs: 5, decayTauMs: 80 },
-  { freq: 659.25, gain: 0.8, attackMs: 5, decayTauMs: 75, startMs: 10 },
-  { freq: 1046.5, gain: 0.15, attackMs: 5, decayTauMs: 55 },
-  { freq: 1564.9, gain: 0.05, attackMs: 5, decayTauMs: 45 },
+const confirm = render(135, 0.13, [
+  { freq: 456, gain: 1, attackMs: 4, decayTauMs: 19 },
+  { freq: 608, gain: 0.7, attackMs: 5, decayTauMs: 23, startMs: 37 },
 ])
 
 mkdirSync(OUT_DIR, { recursive: true })

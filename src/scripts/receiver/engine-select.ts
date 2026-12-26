@@ -22,7 +22,13 @@ export function selectEngine(
   if (preference === "native") return registry.native
   // The native ExoPlayer engine ignores timelineOffsetSeconds; catch-up needs the embedded engine to land on the right offset.
   const hasTimelineOffset = typeof descriptor.timelineOffsetSeconds === "number" && descriptor.timelineOffsetSeconds > 0
-  return descriptor.drm || hasTimelineOffset ? registry.embedded : registry.native
+  if (descriptor.drm || hasTimelineOffset) return registry.embedded
+  if (descriptor.headers?.userAgent || descriptor.headers?.referer || descriptor.preferNativeHls) return registry.native
+  // Android's native activity also handles file subtitles, episode markers
+  // and raw transports. The embedded player handles adaptive channels.
+  const path = new URL(descriptor.src).pathname
+  const adaptive = /\.(m3u8|mpd)$/i.test(path) || (!/\.[a-z\d]+$/i.test(path) && /mpegurl|dash\+xml/i.test(descriptor.mime))
+  return adaptive ? registry.embedded : registry.native
 }
 
 export function fallbackEngineFor(
@@ -30,9 +36,10 @@ export function fallbackEngineFor(
   engine: ReceiverEngine,
   descriptor: CastDescriptorV1,
 ): ReceiverEngine | null {
-  if (!registry.native || engine !== registry.native) return null
+  if (!registry.native) return null
   if (isRtspSrc(descriptor.src)) return null
-  return registry.embedded
+  if (engine === registry.native) return registry.embedded
+  return descriptor.drm || descriptor.timelineOffsetSeconds ? null : registry.native
 }
 
 export interface PlayWithFallbackOptions {
@@ -48,10 +55,14 @@ export async function playWithFallback(
   options: PlayWithFallbackOptions,
 ): Promise<{ engine: ReceiverEngine | null; started: boolean }> {
   const engine = selectEngine(registry, descriptor, options.preference)
-  if (await options.start(engine, descriptor, options.playOptions)) return { engine, started: true }
+  try {
+    if (await options.start(engine, descriptor, options.playOptions)) return { engine, started: true }
+  } catch (err) {
+    if (!fallbackEngineFor(registry, engine, descriptor)) throw err
+  }
 
   const fallback = fallbackEngineFor(registry, engine, descriptor)
-  if (fallback) {
+  if (fallback && !(options.preference === "embedded" && engine === registry.embedded)) {
     options.onFallback?.(engine, fallback)
     if (await options.start(fallback, descriptor, options.playOptions)) return { engine: fallback, started: true }
   }

@@ -3,8 +3,9 @@ import type { TvView, TvViewContext } from "@/scripts/tv/router"
 import { t, applyI18nDOM, LOCALE_EVENT } from "@/scripts/lib/i18n"
 import { navigate } from "astro:transitions/client"
 import { addEntry, getEntries, resolveServerScheme, resolveM3UScheme } from "@/scripts/lib/creds.js"
-import { parsePlaylistLinks, type ParsedXtreamCandidate } from "@/scripts/lib/playlist-link"
+import { parsePlaylistLink, parsePlaylistLinks, type ParsedXtreamCandidate } from "@/scripts/lib/playlist-link"
 import { toastSuccess, toastWarn } from "@/scripts/lib/toast"
+import { openTVHomeSignin } from "@/scripts/lib/tv-home-signin"
 
 type Method = "xtream" | "m3u"
 
@@ -22,6 +23,7 @@ interface M3UTestResult {
 
 interface Refs {
   form: HTMLFormElement
+  phoneSetup: HTMLButtonElement
   methodXtream: HTMLButtonElement
   methodM3u: HTMLButtonElement
   pasteInput: HTMLInputElement
@@ -85,8 +87,8 @@ function describeM3UResult(result: M3UTestResult): string {
 
 function buildMarkup(): string {
   return `
-    <div class="flex h-full items-center justify-center overflow-y-auto">
-      <div class="mx-auto flex w-full max-w-2xl flex-col gap-5 py-4">
+    <div class="flex h-full items-start justify-center overflow-y-auto">
+      <div class="mx-auto my-auto flex w-full max-w-2xl flex-col gap-5 py-4">
         <header class="flex flex-col gap-2">
           <h1 data-i18n="login.title.add" class="text-2xl font-semibold text-fg">Add a playlist</h1>
           <p data-i18n="tv.login.subtitle" class="text-sm text-fg-3">
@@ -94,8 +96,9 @@ function buildMarkup(): string {
           </p>
         </header>
 
+        <button type="button" data-role="phone-setup" data-focus-key="phone-setup" data-tv-autofocus class="min-h-11 rounded-2xl border border-line bg-accent-soft px-5 py-3 text-base font-semibold text-accent outline-none tv-focus-inset">Sign in with Home</button>
         <div role="tablist" class="grid grid-cols-2 gap-2 rounded-2xl border border-line bg-surface p-1.5">
-          <button type="button" data-role="method-xtream" role="tab" data-focus-key="method:xtream" data-tv-autofocus
+          <button type="button" data-role="method-xtream" role="tab" data-focus-key="method:xtream"
                   class="flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl px-4 text-center outline-none transition-colors">
             <span data-i18n="login.tab.subscription" class="text-base font-medium">I have a subscription</span>
             <span data-i18n="login.tab.subscription.sub" class="text-xs font-medium uppercase tracking-wider opacity-70">Xtream Codes</span>
@@ -189,6 +192,7 @@ function collectRefs(root: HTMLElement): Refs {
   const query = <T extends HTMLElement>(role: string) => root.querySelector<T>(`[data-role="${role}"]`)!
   return {
     form: query("form"),
+    phoneSetup: query("phone-setup"),
     methodXtream: query("method-xtream"),
     methodM3u: query("method-m3u"),
     pasteInput: query("paste"),
@@ -229,7 +233,7 @@ const view: TvView = {
     let passwordVisible = false
     let busy = false
     let destroyed = false
-    let cancelAllowed = false
+
     let pendingMirrors: ParsedXtreamCandidate[] = []
 
     function paintMethodButtons(): void {
@@ -275,6 +279,7 @@ const view: TvView = {
     function setBusy(next: boolean): void {
       busy = next
       for (const el of [
+        refs.phoneSetup,
         refs.pasteInput,
         refs.serverUrlInput,
         refs.usernameInput,
@@ -288,7 +293,7 @@ const view: TvView = {
       ]) {
         el.disabled = next
       }
-      refs.cancelBtn.disabled = next || !cancelAllowed
+      refs.cancelBtn.disabled = next
     }
 
     function updateMirrorHint(): void {
@@ -334,7 +339,18 @@ const view: TvView = {
       label.textContent = t(key)
     }
 
+    function normalizeServerInput(): void {
+      const parsed = parsePlaylistLink(refs.serverUrlInput.value)
+      if (parsed?.type !== "xtream") return
+      // Match the phone form: a full provider link also works in Server URL.
+      // Keep credentials the user has already entered in the separate fields.
+      refs.serverUrlInput.value = parsed.serverUrl
+      if (!refs.usernameInput.value.trim()) refs.usernameInput.value = parsed.username
+      if (!refs.passwordInput.value.trim()) refs.passwordInput.value = parsed.password
+    }
+
     async function connectXtream(): Promise<void> {
+      normalizeServerInput()
       const serverUrl = refs.serverUrlInput.value.trim()
       const username = refs.usernameInput.value.trim()
       const password = refs.passwordInput.value.trim()
@@ -416,13 +432,7 @@ const view: TvView = {
       if (busy) return
       const entries = await getEntries()
       if (entries.length) history.back()
-    }
-
-    async function initCancelAvailability(): Promise<void> {
-      const entries = await getEntries()
-      if (destroyed) return
-      cancelAllowed = entries.length > 0
-      refs.cancelBtn.disabled = !cancelAllowed
+      else await navigate("/tv", { history: "replace" })
     }
 
     function onLocaleChanged(): void {
@@ -430,16 +440,19 @@ const view: TvView = {
       updateMirrorHint()
     }
 
+    refs.phoneSetup.addEventListener("click", () => openTVHomeSignin("android"))
     refs.methodXtream.addEventListener("click", () => setMethod("xtream"))
     refs.methodM3u.addEventListener("click", () => setMethod("m3u"))
     refs.pasteInput.addEventListener("input", onPasteInput)
+    // Wait until editing finishes so typing a link doesn't truncate its password.
+    refs.serverUrlInput.addEventListener("change", normalizeServerInput)
     refs.togglePasswordBtn.addEventListener("click", togglePasswordVisibility)
     refs.cancelBtn.addEventListener("click", () => void onCancelClick())
     refs.form.addEventListener("submit", (event) => void onConnect(event))
     document.addEventListener(LOCALE_EVENT, onLocaleChanged)
 
     paintMethodButtons()
-    void initCancelAvailability()
+    refs.cancelBtn.disabled = false
 
     return () => {
       destroyed = true

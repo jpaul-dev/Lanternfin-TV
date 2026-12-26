@@ -1,4 +1,4 @@
-// Live TV: groups | channels | programme guide, three spatial-nav columns.
+// Live TV: groups beside the schedule, with details for the focused channel above it.
 import type { TvView, TvViewContext } from "@/scripts/tv/router"
 import { t, LOCALE_EVENT } from "@/scripts/lib/i18n"
 import { registerFocusSection, keepFocusedInView, remPx } from "@/scripts/tv/focus"
@@ -69,15 +69,12 @@ function lastChannelStorageKey(playlistId: string): string {
 }
 const GROUPS_KEEP_IN_VIEW_REM = 7.5
 const CHANNELS_KEEP_IN_VIEW_FRACTION = 0.35
-const GUIDE_KEEP_IN_VIEW_REM = 8.75
 const LONG_PRESS_HOLD_MS = 650
 const FAVORITES_CHANGED_EVENT = "xt:favorites-changed"
-// Matches live-row.ts's min-h-[4rem] row, so the initial estimate never overshoots.
-const CHANNEL_ROW_FALLBACK_HEIGHT_REM = 4
-const CHANNEL_ROW_GAP_REM = 0.5
+// Matches live-row.ts's min-h-[2.65rem] row, so the initial estimate never overshoots.
+const CHANNEL_ROW_FALLBACK_HEIGHT_REM = 2.65
+const CHANNEL_ROW_GAP_REM = 0.25
 const CHANNEL_ROW_OVERSCAN = 6
-// Below this the "next" title column would crowd out the channel name; live-row.ts owns the CSS toggle.
-const NEXT_TITLE_MIN_COLUMN_REM = 26
 const GUIDE_DAY_CACHE_MAX = 10
 
 interface ViewState {
@@ -111,7 +108,7 @@ interface Refs {
 
 function buildShellMarkup(): string {
   return `
-    <div class="grid h-full grid-cols-[10rem_minmax(0,1fr)_14rem] gap-4">
+    <div class="tv-live-board grid h-full gap-3">
       <nav data-role="groups-col" class="flex min-h-0 flex-col overflow-hidden">
         <p data-role="groups-heading" class="shrink-0 px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-fg-3"></p>
         <div data-role="groups-scroller" class="min-h-0 flex-1 overflow-hidden">
@@ -119,21 +116,25 @@ function buildShellMarkup(): string {
         </div>
       </nav>
 
-      <div data-role="channels-col" class="flex min-h-0 flex-col overflow-hidden pt-2 px-2">
-        <div class="mb-3 flex min-h-10 shrink-0 items-center gap-2 rounded-2xl bg-surface-2 px-4 tv-focus-inset-within">
-          <span class="shrink-0 text-fg-3" aria-hidden="true">${ICON_SEARCH}</span>
-          <input data-role="search" type="search" autocomplete="off" spellcheck="false"
-                 class="w-full rounded-2xl bg-transparent text-sm outline-none placeholder:text-fg-3" />
+      <div data-role="channels-col" class="flex min-h-0 flex-col overflow-hidden">
+        <div class="tv-channel-head">
+          <div class="flex min-h-9 min-w-0 items-center gap-2 rounded-full bg-surface-2 px-3 tv-focus-inset-within">
+            <span class="shrink-0 text-fg-2" aria-hidden="true">${ICON_SEARCH}</span>
+            <input data-role="search" type="search" autocomplete="off" spellcheck="false"
+                   class="min-w-0 w-full rounded-2xl bg-transparent text-sm outline-none placeholder:text-fg-3" />
+          </div>
+          <span data-role="now-heading"></span>
+          <span data-role="next-heading"></span>
         </div>
-        <div data-role="channels-scroller" class="min-h-0 flex-1 overflow-hidden py-2">
-          <div data-role="channels-track" class="relative flex flex-col gap-2"></div>
+        <div data-role="channels-scroller" class="min-h-0 flex-1 overflow-hidden pt-1">
+          <div data-role="channels-track" class="relative flex flex-col gap-1"></div>
         </div>
         <p data-role="channels-status" class="hidden shrink-0 pt-3 text-center text-sm text-fg-3" role="status"></p>
       </div>
 
-      <div data-role="guide-col" class="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface">
+      <div data-role="guide-col" class="flex min-h-0 flex-col overflow-hidden rounded-2xl bg-surface">
         <div data-role="guide-scroller" class="min-h-0 flex-1 overflow-hidden">
-          <div data-role="guide-track" class="flex flex-col gap-1 p-3"></div>
+          <div data-role="guide-track" class="tv-guide-summary"></div>
         </div>
       </div>
     </div>
@@ -331,7 +332,11 @@ const view: TvView = {
         ? (rows.find((row) => row.start === nowNext.current!.start && row.stop === nowNext.current!.stop) ?? null)
         : null
       const status: GuideStatus = rows.length ? "ready" : pending ? "loading" : "empty"
-      const upcoming = currentFull ? rows.filter((row) => row !== currentFull) : rows
+      // Put the next airing first. Keep earlier programmes available for catch-up.
+      const upcoming = [
+        ...rows.filter((row) => row !== currentFull && row.stop > nowMs),
+        ...rows.filter((row) => row !== currentFull && row.stop <= nowMs).reverse(),
+      ]
 
       guidePanel!.update({
         channel,
@@ -501,6 +506,8 @@ const view: TvView = {
     function applyLocale(): void {
       if (!refs) return
       refs.groupsHeading.textContent = t("settings.categories.title")
+      refs.channelsCol.querySelector('[data-role="now-heading"]')!.textContent = t("hub.tile.livetv.onNow")
+      refs.channelsCol.querySelector('[data-role="next-heading"]')!.textContent = t("detail.upNext")
       refs.search.placeholder = t("cast.remote.channelsSearch")
       refs.search.setAttribute("aria-label", t("cast.remote.channelsSearch"))
       if (!state.channels.length) return
@@ -591,6 +598,8 @@ const view: TvView = {
       for (let i = 0; i < SKELETON_ROW_COUNT; i++) refs.channelsTrack.appendChild(buildChannelRowSkeleton())
 
       refs.groupsHeading.textContent = t("settings.categories.title")
+      refs.channelsCol.querySelector('[data-role="now-heading"]')!.textContent = t("hub.tile.livetv.onNow")
+      refs.channelsCol.querySelector('[data-role="next-heading"]')!.textContent = t("detail.upNext")
       refs.search.placeholder = t("cast.remote.channelsSearch")
       refs.search.setAttribute("aria-label", t("cast.remote.channelsSearch"))
 
@@ -609,7 +618,7 @@ const view: TvView = {
       unsubs.push(
         registerFocusSection("tv-live-guide", refs.guideCol, {
           restrict: "self-first",
-          leaveFor: { left: "@tv-live-channels" },
+          leaveFor: { left: "@tv-live-channels", down: "@tv-live-channels", up: "@tv-nav" },
         })
       )
 
@@ -619,7 +628,6 @@ const view: TvView = {
           Math.round((refs!.channelsScroller.clientHeight || window.innerHeight) * CHANNELS_KEEP_IN_VIEW_FRACTION)
         )
       )
-      unsubs.push(keepFocusedInView(refs.guideScroller, "y", () => remPx(GUIDE_KEEP_IN_VIEW_REM)))
 
       channelRows = createVirtualRows<LiveChannel>({
         scroller: refs.channelsScroller,
@@ -637,15 +645,6 @@ const view: TvView = {
         onReplay: onGuideReplay,
         onDetails: onGuideDetails,
       })
-
-      if (typeof ResizeObserver === "function") {
-        const channelsResizeObserver = new ResizeObserver((entries) => {
-          const width = entries[0]?.contentRect.width ?? 0
-          refs!.channelsCol.dataset.liveWide = width >= remPx(NEXT_TITLE_MIN_COLUMN_REM) ? "true" : "false"
-        })
-        channelsResizeObserver.observe(refs.channelsCol)
-        unsubs.push(() => channelsResizeObserver.disconnect())
-      }
 
       refs.groupsTrack.addEventListener("click", onGroupsClick)
       longPress = attachLongPress<LiveChannel>({

@@ -81,6 +81,11 @@ export interface TvPlayVodInput {
 }
 
 export interface TvPlayEpisodeInput {
+  durationSeconds?: number
+  tmdbId?: number | null
+  imdbId?: string | null
+  metadataSeason?: number
+  metadataEpisode?: number
   playlistId: string
   seriesId: string | number
   season: number
@@ -543,7 +548,10 @@ async function runStartSession(descriptor: CastDescriptorV1, session: StartSessi
         if (isStalePlayAttempt(generation)) return false
         startingEngine = engine
         startingGeneration = generation
-        const success = await engine.play(candidateDescriptor, playOptions)
+        const success = await engine.play(candidateDescriptor, {
+          ...playOptions, confirmPlayback: engine === registry.embedded && !!registry.native && preference === "auto" &&
+            !candidateDescriptor.drm && !candidateDescriptor.timelineOffsetSeconds,
+        })
         const stillOwnsStarting = startingEngine === engine && startingGeneration === generation
         if (isStalePlayAttempt(generation)) {
           if (success && stillOwnsStarting) {
@@ -568,7 +576,7 @@ async function runStartSession(descriptor: CastDescriptorV1, session: StartSessi
       playOptions: session.playOptions,
       onFallback: () => {
         if (!isStalePlayAttempt(generation)) {
-          log.warn("[xt:tv-playback] native playback unavailable, falling back to embedded playback")
+          log.warn("[xt:tv-playback] switching playback engine after startup failure")
         }
       },
     })).started
@@ -704,6 +712,7 @@ export async function playVod(input: TvPlayVodInput, events: TvPlaybackEvents = 
           setProgress(input.playlistId, "vod", input.movieId, positionSeconds, durationSeconds || 0, {
             name: input.title,
             logo: input.logo ?? null,
+            extension: input.containerExt || "mp4",
           })
           if (state === "ended") markCompleted(input.playlistId, "vod", input.movieId, { duration: durationSeconds || 0 })
         },
@@ -729,9 +738,11 @@ export async function playEpisode(input: TvPlayEpisodeInput, events: TvPlaybackE
       title: input.title,
       logo: input.logo ?? undefined,
       resumeSeconds: input.resumeSeconds,
+      durationSeconds: input.durationSeconds,
     })
 
     const progressExtras = {
+      extension: input.containerExt || "mp4",
       seriesId: input.seriesId,
       season: input.season,
       episodeNum: input.episodeNum,
@@ -752,7 +763,16 @@ export async function playEpisode(input: TvPlayEpisodeInput, events: TvPlaybackE
       }),
     }
 
-    return startSession(descriptor, { events, progressTarget })
+    return startSession(descriptor, {
+      events, progressTarget,
+      playOptions: { episode: {
+        key: JSON.stringify([input.playlistId, String(input.episodeId)]),
+        imdbId: input.imdbId,
+        tmdbId: input.tmdbId,
+        season: input.metadataSeason ?? input.season,
+        episode: input.metadataEpisode ?? input.episodeNum,
+      } },
+    })
   })
 }
 

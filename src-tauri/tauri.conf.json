@@ -4,7 +4,7 @@
   "version": "0.1.0-alpha.1",
   "identifier": "io.github.jpauldev.lanternfin",
   "build": {
-    "frontendDist": "../dist",
+    "frontendDist": "../dist/app",
     "devUrl": "http://localhost:4321",
     "beforeDevCommand": "node ./src/scripts/ensure-ffmpeg-sidecar.mjs && pnpm run dev",
     "beforeBuildCommand": "node ./src/scripts/ensure-ffmpeg-sidecar.mjs && pnpm run build"

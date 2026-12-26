@@ -133,6 +133,7 @@ export function m3uToChannelList(text, sourceUrl, streamHeaders, logo, manifestT
     out.push({
       id: idSeq++,
       name: entry.name,
+      ...(entry.isAdult ? { isAdult:true } : {}),
       category,
       categories,
       logo: entry.logo,

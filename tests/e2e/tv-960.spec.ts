@@ -204,19 +204,20 @@ async function assertNoHorizontalOverflow(page: Page, viewportWidth: number): Pr
 async function assertRailFitsViewport(page: Page): Promise<void> {
   const result = await page.evaluate(() => {
     const items = Array.from(document.querySelectorAll<HTMLElement>('#tv-nav [data-tv-nav-item]'))
-    const surface = document.querySelector<HTMLElement>("#tv-nav .tv-rail-surface")
+    const surface = document.querySelector<HTMLElement>("#tv-nav")
     return {
       itemCount: items.length,
       allInside: items.every((item) => {
         const rect = item.getBoundingClientRect()
-        return rect.top >= -0.5 && rect.bottom <= window.innerHeight + 0.5
+        return rect.top >= -0.5 && rect.bottom <= window.innerHeight + 0.5 &&
+          rect.left >= -0.5 && rect.right <= window.innerWidth + 0.5
       }),
-      surfaceScrolls: surface ? surface.scrollHeight > surface.clientHeight + 1 : false,
+      surfaceScrolls: surface ? surface.scrollHeight > surface.clientHeight + 1 || surface.scrollWidth > surface.clientWidth + 1 : true,
     }
   })
   expect(result.itemCount, "expected 7 nav links + playlist + cast rows").toBe(9)
   expect(result.allInside, "a rail item is clipped outside the viewport").toBe(true)
-  expect(result.surfaceScrolls, "the nav rail needs a vertical scrollbar").toBe(false)
+  expect(result.surfaceScrolls, "the header overflows its bounds").toBe(false)
 }
 
 async function assertFocusRingInsideViewport(page: Page): Promise<void> {
@@ -249,14 +250,20 @@ async function fullyVisiblePosterCardCount(page: Page): Promise<number> {
   }, HOME_RAIL_TRACKS)
 }
 
-async function liveChannelColumnRem(page: Page): Promise<{ widthRem: number; anyNameWraps: boolean }> {
+async function liveChannelColumnRem(page: Page): Promise<{ widthRem: number; anyNameWraps: boolean; headingDrift: number[] }> {
   return page.evaluate(() => {
     const column = document.querySelector<HTMLElement>('[data-role="channels-col"]')
     const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
     const width = column ? column.getBoundingClientRect().width : 0
-    const nameEls = Array.from(document.querySelectorAll<HTMLElement>('[data-channel-id] .truncate.font-semibold'))
+    const nameEls = Array.from(document.querySelectorAll<HTMLElement>('[data-role="channel-name"]'))
+    const headingDrift = ["now", "next"].map(role => {
+      const heading = column!.querySelector<HTMLElement>('[data-role="' + role + '-heading"]')!
+      const cell = column!.querySelector<HTMLElement>('[data-channel-id] [data-role="' + role + '"]')!
+      const start = (el: HTMLElement) => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft)
+      return Math.abs(start(heading) - start(cell))
+    })
     const anyNameWraps = nameEls.some((el) => el.scrollHeight > el.clientHeight + 1)
-    return { widthRem: width / rootFontSize, anyNameWraps }
+    return { widthRem: width / rootFontSize, anyNameWraps, headingDrift }
   })
 }
 
@@ -269,10 +276,10 @@ async function assertRootFontSizeMatchesFormula(page: Page): Promise<void> {
   expect(Math.abs(result.fontSize - result.expected), "root font-size drifted from the 60rem x 33.75rem formula").toBeLessThanOrEqual(0.5)
 }
 
-async function railWidthRatio(page: Page): Promise<number> {
+async function headerHeightRatio(page: Page): Promise<number> {
   return page.evaluate(() => {
     const nav = document.getElementById("tv-nav")
-    return nav ? nav.getBoundingClientRect().width / window.innerWidth : 0
+    return nav ? nav.getBoundingClientRect().height / window.innerHeight : 0
   })
 }
 
@@ -320,7 +327,8 @@ function buildRouteCases(): RouteCase[] {
         await page.waitForTimeout(300)
       },
       extraAssertions: async (page) => {
-        const { widthRem, anyNameWraps } = await liveChannelColumnRem(page)
+        const { widthRem, anyNameWraps, headingDrift } = await liveChannelColumnRem(page)
+        expect(Math.max(...headingDrift), "guide headings drifted from their programmes").toBeLessThan(1)
         expect(widthRem, "live channel column is narrower than 26rem").toBeGreaterThanOrEqual(26)
         expect(anyNameWraps, "a channel name wrapped onto a second line").toBe(false)
       },
@@ -467,10 +475,10 @@ test.describe("TV layout proportions stay constant across sizes", () => {
     { width: 3840, height: 2160 },
   ]
 
-  test("rail-width ratio and first-rail visible card count are size-independent", async ({ page }) => {
+  test("header-height ratio and first-rail visible card count are size-independent", async ({ page }) => {
     await primeCache(page)
 
-    const samples: Array<{ width: number; railRatio: number; visibleCards: number }> = []
+    const samples: Array<{ width: number; headerRatio: number; visibleCards: number }> = []
     for (const size of CSS_WIDTHS) {
       await page.setViewportSize(size)
       await page.goto("/tv")
@@ -478,7 +486,7 @@ test.describe("TV layout proportions stay constant across sizes", () => {
       await assertRootFontSizeMatchesFormula(page)
       samples.push({
         width: size.width,
-        railRatio: await railWidthRatio(page),
+        headerRatio: await headerHeightRatio(page),
         visibleCards: await fullyVisiblePosterCardCount(page),
       })
     }
@@ -486,8 +494,8 @@ test.describe("TV layout proportions stay constant across sizes", () => {
     const baseline = samples[0]
     for (const sample of samples.slice(1)) {
       expect(
-        Math.abs(sample.railRatio - baseline.railRatio),
-        `rail-width ratio drifted at ${sample.width}px (${sample.railRatio} vs ${baseline.railRatio})`
+        Math.abs(sample.headerRatio - baseline.headerRatio),
+        `header-height ratio drifted at ${sample.width}px (${sample.headerRatio} vs ${baseline.headerRatio})`
       ).toBeLessThan(0.01)
       expect(
         sample.visibleCards,
@@ -502,7 +510,7 @@ test.describe("TV layout proportions stay constant across sizes", () => {
     await primeCache(baselinePage)
     await baselinePage.goto("/tv")
     await waitForHomeRails(baselinePage)
-    const baseline = { railRatio: await railWidthRatio(baselinePage), visibleCards: await fullyVisiblePosterCardCount(baselinePage) }
+    const baseline = { headerRatio: await headerHeightRatio(baselinePage), visibleCards: await fullyVisiblePosterCardCount(baselinePage) }
     await baselineContext.close()
 
     const tvContext = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 })
@@ -510,17 +518,14 @@ test.describe("TV layout proportions stay constant across sizes", () => {
     await primeCache(tvPage)
     await tvPage.goto("/tv")
     await waitForHomeRails(tvPage)
-    const tvSample = { railRatio: await railWidthRatio(tvPage), visibleCards: await fullyVisiblePosterCardCount(tvPage) }
+    const tvSample = { headerRatio: await headerHeightRatio(tvPage), visibleCards: await fullyVisiblePosterCardCount(tvPage) }
     await tvContext.close()
 
-    expect(tvSample.railRatio).toBeCloseTo(baseline.railRatio, 5)
+    expect(tvSample.headerRatio).toBeCloseTo(baseline.headerRatio, 5)
     expect(tvSample.visibleCards).toBe(baseline.visibleCards)
   })
 
-  // img-cache.ts caps cached poster bitmaps at IMG_KIND_MAX_DIM.poster = 576px regardless of
-  // display size; a 9.5rem poster card at a 64px root (a 4K TV canvas) requests ~608 CSS px,
-  // so the cached bitmap upscales and turns visibly soft. Follow-up, not fixed here.
-  test("poster cards at a very large root size exceed the image cache's max cached dimension", async ({ page }) => {
+  test("poster widths stay within the image cache limit on a 4K TV canvas", async ({ page }) => {
     await primeCache(page)
     await page.setViewportSize({ width: 3840, height: 2160 })
     await page.goto("/tv")
@@ -531,10 +536,7 @@ test.describe("TV layout proportions stay constant across sizes", () => {
       return card ? card.getBoundingClientRect().width : 0
     })
     const posterCacheMaxDim = 576
-    expect(
-      cardCssWidth,
-      "expected the poster card CSS width to exceed the image cache's max cached dimension at this canvas size " +
-        "(informational: confirms the known softness follow-up, not a pass/fail layout bug)"
-    ).toBeGreaterThan(posterCacheMaxDim)
+    expect(cardCssWidth).toBeGreaterThan(0)
+    expect(cardCssWidth).toBeLessThanOrEqual(posterCacheMaxDim)
   })
 })

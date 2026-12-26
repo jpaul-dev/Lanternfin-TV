@@ -1,0 +1,38 @@
+name: Lanternfin Home
+on:
+  push:
+    branches: [main, ports/webos-tizen]
+    paths: ['home-server/**', 'shared/**', 'src/**', 'start.*', 'stop.*', 'astro.config.mjs', 'src-tauri/tauri.conf.json', 'package.json', 'pnpm-lock.yaml', '.github/workflows/home.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  home:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm home:test
+      - run: pnpm home:build
+      - run: pnpm build
+      - name: Check Home survives a native frontend build
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const { frontendDist } = require('./src-tauri/tauri.conf.json').build;
+            fs.accessSync(path.resolve('src-tauri', frontendDist, 'tv/index.html'));
+            fs.accessSync('dist/home/viewers/index.html');
+          "
+      - run: node home-server/cli-smoke.mjs
+      - if: runner.os != 'Windows'
+        run: bash -n start.sh stop.sh

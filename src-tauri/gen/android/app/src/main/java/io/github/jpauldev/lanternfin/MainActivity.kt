@@ -250,6 +250,9 @@ class HapticsBridge(
 
 class DeviceInfoBridge(private val activity: TauriActivity) {
   @JavascriptInterface
+  fun takeTVSignIn(): String = (activity as? MainActivity)?.pendingTVSignIn?.getAndSet(null) ?: ""
+
+  @JavascriptInterface
   fun isLeanback(): Boolean =
     activity.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
@@ -778,7 +781,7 @@ class PipBridge(private val activity: TauriActivity) {
 // Receiver auto-discovery via mDNS/DNS-SD. Advertise runs on a receiving device,
 // startDiscovery/drainDiscovered on a sender looking for one. NsdManager only
 // allows one resolveService in flight, so found services queue and resolve one at a time.
-class NsdBridge(private val activity: TauriActivity) {
+class NsdBridge(private val activity: TauriActivity, private val homeDiscovery: Boolean = false) {
   companion object {
     private const val TAG = "AndroidNsd"
     private const val SERVICE_TYPE = "_xtream-recv._tcp."
@@ -887,7 +890,10 @@ class NsdBridge(private val activity: TauriActivity) {
         }
         override fun onServiceFound(info: NsdServiceInfo) {
           if (info.serviceName == advertisedServiceName || info.serviceName == requestedServiceName) return
-          enqueueResolve(manager, info)
+          if (homeDiscovery && !info.serviceName.startsWith("Lanternfin Home", ignoreCase = true)) return
+          synchronized(lock) {
+            if (discoveryListener === this) enqueueResolve(manager, info)
+          }
         }
         override fun onServiceLost(info: NsdServiceInfo) {
           Log.d(TAG, "service lost: ${info.serviceName}")
@@ -905,7 +911,8 @@ class NsdBridge(private val activity: TauriActivity) {
       }
       discoveryListener = listener
       try {
-        manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+        val type = if (homeDiscovery) "_http._tcp." else SERVICE_TYPE
+        manager.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
       } catch (error: Throwable) {
         Log.w(TAG, "discoverServices threw", error)
         discoveryListener = null
@@ -985,6 +992,7 @@ class NsdBridge(private val activity: TauriActivity) {
   }
 
   private fun addResolved(info: NsdServiceInfo) {
+    if (homeDiscovery && readTxtAttribute(info, "app") != "lanternfin") return
     val hosts = resolvedHostAddresses(info)
     if (hosts.isEmpty()) return
     val host = hosts.first()
@@ -1236,6 +1244,64 @@ class AndroidVideoBridge(
   fun isSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
 
   @JavascriptInterface
+  fun playbackDiagnostics(): String = PlaybackDiagnostics.read(activity)
+
+  @JavascriptInterface
+  fun companionSetEnabled(enabled: Boolean) { NativeCompanion.setEnabled(enabled) }
+
+  @JavascriptInterface
+  fun showPlaybackDiagnostics() {
+    activity.runOnUiThread {
+      val data = JSONObject(PlaybackDiagnostics.read(activity))
+      val events = data.getJSONArray("events")
+      val lines = mutableListOf("${Build.MODEL} · Android ${Build.VERSION.SDK_INT} · playback diagnostics 1")
+      for (i in maxOf(0, events.length() - 16) until events.length()) {
+        val entry = events.getJSONObject(i)
+        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date(entry.getLong("at")))
+        lines.add("$time ${entry.getString("event")} ${IntroTiming.clock(entry.optLong("positionMs"))} ${entry.optString("code")}")
+      }
+      androidx.appcompat.app.AlertDialog.Builder(activity).setTitle(R.string.playback_diagnostics)
+        .setMessage(lines.joinToString("\n")).setPositiveButton(android.R.string.ok, null).show()
+    }
+  }
+
+  // V2 keeps older web/native combinations compatible while carrying the catalog
+  // runtime for premature EOF detection. Credentials remain in the URL argument.
+  @JavascriptInterface
+  fun launchVodWithMetadata(contentKey: String, url: String, ua: String, referer: String,
+                            title: String, posterUrl: String, startMs: Long, metadataJson: String): Boolean {
+    val metadata = try { JSONObject(metadataJson.take(4096)) } catch (_: Exception) { JSONObject() }
+    return tryLaunch(VideoActivity.MODE_VOD) { intent ->
+      intent.putExtra(VideoActivity.EXTRA_URL, url)
+      intent.putExtra(VideoActivity.EXTRA_START_MS, startMs)
+      intent.putExtra(VideoActivity.EXTRA_CONTENT_KEY, contentKey)
+      intent.putExtra(VideoActivity.EXTRA_UA, ua)
+      intent.putExtra(VideoActivity.EXTRA_REFERER, referer)
+      intent.putExtra(VideoActivity.EXTRA_TITLE, title)
+      intent.putExtra(VideoActivity.EXTRA_POSTER, posterUrl)
+      intent.putExtra(VideoActivity.EXTRA_DURATION_MS, metadata.optLong("durationMs", 0).coerceIn(0, 7 * 24 * 60 * 60 * 1000L))
+      metadata.optJSONObject("episode")?.let { intent.putExtra(VideoActivity.EXTRA_EPISODE, it.toString().take(2048)) }
+    }
+  }
+
+  @JavascriptInterface
+  fun launchEpisode(
+    contentKey: String, url: String, ua: String, referer: String,
+    title: String, posterUrl: String, startMs: Long, episodeJson: String,
+  ): Boolean {
+    return tryLaunch(VideoActivity.MODE_VOD) { intent ->
+      intent.putExtra(VideoActivity.EXTRA_URL, url)
+      intent.putExtra(VideoActivity.EXTRA_START_MS, startMs)
+      intent.putExtra(VideoActivity.EXTRA_CONTENT_KEY, contentKey)
+      intent.putExtra(VideoActivity.EXTRA_UA, ua)
+      intent.putExtra(VideoActivity.EXTRA_REFERER, referer)
+      intent.putExtra(VideoActivity.EXTRA_TITLE, title)
+      intent.putExtra(VideoActivity.EXTRA_POSTER, posterUrl)
+      intent.putExtra(VideoActivity.EXTRA_EPISODE, episodeJson.take(2048))
+    }
+  }
+
+  @JavascriptInterface
   fun launchVod(
     contentKey: String,
     url: String,
@@ -1287,7 +1353,10 @@ class AndroidVideoBridge(
         false
       } else {
         val script = dispatchScript(type, payload)
-        activity.runOnUiThread { webView.evaluateJavascript(script, null) }
+        activity.runOnUiThread {
+          if (hostedWebViewRef() === webView) webView.evaluateJavascript(script, null)
+          else EventQueue.append(activity, type, payload)
+        }
         true
       }
     }
@@ -1298,7 +1367,7 @@ class AndroidVideoBridge(
   fun receiverSessionEnd() {
     activity.receiverSessionActive = false
     EventQueue.pushListener = null
-    if (NativePlayerControl.isActive()) NativePlayerControl.finishPlayback()
+    if (NativePlayerControl.isActive()) NativePlayerControl.finishPlayback(sessionEnd = true)
     setKeepScreenOn(false)
   }
 
@@ -1964,6 +2033,22 @@ class CastMediaBridge(
 }
 
 class MainActivity : TauriActivity() {
+  internal val pendingTVSignIn = java.util.concurrent.atomic.AtomicReference<String?>(null)
+
+  private fun receiveTVSignIn(incoming: Intent?) {
+    val uri = incoming?.data ?: return
+    if (incoming.action != Intent.ACTION_VIEW || uri.scheme != "lanternfin" || uri.host != "approve-tv") return
+    val id = uri.pathSegments.singleOrNull() ?: return
+    if (!Regex("[A-Za-z0-9_-]{43}").matches(id)) return
+    pendingTVSignIn.set(id)
+    incoming.data = null
+    hostedWebView?.evaluateJavascript("window.dispatchEvent(new Event('lf:tv-signin'))", null)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    receiveTVSignIn(intent)
+  }
 
   // Wry's own OnBackPressedCallback registers after ours and would win the LIFO dispatch otherwise.
   override val handleBackNavigation = false
@@ -1980,6 +2065,7 @@ class MainActivity : TauriActivity() {
 
   // Cached so onDestroy() can unregister/stop NSD listeners.
   private var nsdBridge: NsdBridge? = null
+  private var homeDiscoveryBridge: NsdBridge? = null
 
   // Cached so onDestroy() can cancel the cast media notification + release its session.
   private var castMediaBridge: CastMediaBridge? = null
@@ -2004,6 +2090,17 @@ class MainActivity : TauriActivity() {
   var receiverPageForeground: Boolean = false
 
   private val rendererRecreating = AtomicBoolean(false)
+  private var rendererRecoveryDeferred = false
+  private var retainingRuntimeDuringDestroy = false
+
+  // Tao 0.35 / Wry 0.55 only retain their window and WebView creation callbacks
+  // when this flag is true. Android also destroys stopped activities for low
+  // memory without finishing their task (observed on Sony BRAVIA during VOD).
+  // Treat that teardown like recreation *only while invoking super.onDestroy*.
+  // Otherwise Tao exits the whole process, including the separate VideoActivity.
+  // Wry can rebuild the library using the saved activity id when Back returns.
+  override fun isChangingConfigurations(): Boolean =
+    retainingRuntimeDuringDestroy || super.isChangingConfigurations()
 
   companion object {
     private const val RENDER_GONE_REPEAT_WINDOW_MS = 60_000L
@@ -2032,6 +2129,9 @@ class MainActivity : TauriActivity() {
     installSplashScreen()
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    receiveTVSignIn(intent)
+    NativeCompanion.attach(this)
+    Log.i("LanternfinPlayback", "Library created restored=${savedInstanceState != null}")
 
     // Nothing in Tauri 2.11 calls PluginManager.onActivityCreate() automatically,
     // so SAF pickers (tauri-plugin-android-fs, tauri-plugin-dialog) otherwise
@@ -2171,6 +2271,13 @@ class MainActivity : TauriActivity() {
     val nsd = NsdBridge(this)
     nsdBridge = nsd
     webView.addJavascriptInterface(nsd, "AndroidNsd")
+    val homeDiscovery = NsdBridge(this, homeDiscovery = true)
+    homeDiscoveryBridge = homeDiscovery
+    webView.addJavascriptInterface(object {
+      @JavascriptInterface fun start() = homeDiscovery.startDiscovery()
+      @JavascriptInterface fun drain() = homeDiscovery.drainDiscovered()
+      @JavascriptInterface fun stop() = homeDiscovery.stopDiscovery()
+    }, "AndroidHomeDiscovery")
     webView.addJavascriptInterface(ReceiverKeepAliveBridge(this), "AndroidReceiverKeepAlive")
     val receiverWake = ReceiverWakeBridge(this)
     webView.addJavascriptInterface(receiverWake, "AndroidReceiverWake")
@@ -2208,6 +2315,7 @@ class MainActivity : TauriActivity() {
           val sinceLast = now - lastRenderGoneAt
           lastRenderGoneAt = now
           val didCrash = detail.didCrash()
+          PlaybackDiagnostics.record(this, if (didCrash) PlaybackDiagnostics.Event.RENDERER_CRASH else PlaybackDiagnostics.Event.RENDERER_RECLAIMED)
           val isRepeat = sinceLast in 1..RENDER_GONE_REPEAT_WINDOW_MS
           Log.w(
             "xtream-rs",
@@ -2218,12 +2326,21 @@ class MainActivity : TauriActivity() {
             didCrash -> R.string.render_gone_crash
             else -> R.string.render_gone_oom
           }
-          Toast.makeText(applicationContext, messageRes, Toast.LENGTH_LONG).show()
+          val nativePlaybackActive = NativePlayerControl.isActive()
+          if (!nativePlaybackActive) Toast.makeText(applicationContext, messageRes, Toast.LENGTH_LONG).show()
           hostedWebView = null
+          // A pending push must not evaluate JavaScript against this destroyed view.
+          EventQueue.pushListener = null
           fullscreenView = null
           fullscreenCallback = null
           (deadView.parent as? ViewGroup)?.removeView(deadView)
           deadView.destroy()
+          // Rebuilding Tauri's underlying Activity while VideoActivity is on top
+          // risks disrupting the player. The library can recover when the viewer returns.
+          if (nativePlaybackActive) {
+            rendererRecoveryDeferred = true
+            return@RenderGoneGuardingClient
+          }
           if (isRepeat) {
             return@RenderGoneGuardingClient
           }
@@ -2304,6 +2421,11 @@ class MainActivity : TauriActivity() {
 
   override fun onResume() {
     super.onResume()
+    if (rendererRecoveryDeferred && !isFinishing && !isDestroyed) {
+      rendererRecoveryDeferred = false
+      recreate()
+      return
+    }
     drainAndDispatchVideoEvents()
     receiverWakeBridge?.clearWakeNotification()
   }
@@ -2316,10 +2438,14 @@ class MainActivity : TauriActivity() {
 
   // Tear down the throwaway sniffer WebView instead of leaving the remote page running until its timeout.
   override fun onDestroy() {
+    val retainRuntime = !isFinishing
+    Log.i("LanternfinPlayback", "Library destroyed finishing=$isFinishing changing=${super.isChangingConfigurations()} nativePlayer=${NativePlayerControl.isActive()} retainRuntime=$retainRuntime")
+    if (retainRuntime) PlaybackDiagnostics.record(this, PlaybackDiagnostics.Event.LIBRARY_RECREATING)
     // Closes over this activity's WebView, so a recreate() would leave it swallowing every receiver event.
-    if (receiverSessionActive) EventQueue.pushListener = null
+    EventQueue.pushListener = null
     snifferBridge?.activityDestroyed()
     nsdBridge?.activityDestroyed()
+    homeDiscoveryBridge?.activityDestroyed()
     castMediaBridge?.activityDestroyed()
     if (isFinishing && receiverModeActive) {
       receiverModeActive = false
@@ -2332,7 +2458,20 @@ class MainActivity : TauriActivity() {
         Log.w("ReceiverKeepAlive", "stop on destroy failed", error)
       }
     }
-    super.onDestroy()
+    retainingRuntimeDuringDestroy = retainRuntime
+    try {
+      super.onDestroy()
+    } finally {
+      retainingRuntimeDuringDestroy = false
+      // Retain Rust's callbacks, not the old renderer's memory. The next library
+      // instance gets a new WebView; native playback keeps its own SurfaceView.
+      val oldWebView = hostedWebView
+      hostedWebView = null
+      if (oldWebView != null) {
+        (oldWebView.parent as? ViewGroup)?.removeView(oldWebView)
+        oldWebView.destroy()
+      }
+    }
   }
 
   private fun drainAndDispatchVideoEvents() {

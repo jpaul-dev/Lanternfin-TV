@@ -1,3 +1,4 @@
+import { rememberProviderDetails } from "@/scripts/lib/home-catalog"
 // @ts-nocheck - migrated to TS shell; strict typing pending follow-up
 // Series detail page (route: /series/detail?id=<series_id>).
 // Cache-driven on first paint so it works offline once a series has been
@@ -11,7 +12,9 @@ import {
 import { xtreamApiFetch, resolveStreamUrl } from "@/scripts/lib/xtream-api.js"
 import { isCastRoutingActive, routePlayToCast, castXtreamEpisodeToTv } from "@/scripts/lib/tv-cast.js"
 import { isCastableSrc, buildVodCastDescriptor } from "@/scripts/lib/tv-cast-descriptor.js"
-import { getCached, setCached } from "@/scripts/lib/cache.js"
+import { seriesIntros } from "@/scripts/lib/home-intro"
+import { hostedLibrary } from "@/scripts/lib/library-visibility.js"
+import { hydrate as hydrateCatalog, visibleTitle, getCached, setCached } from "@/scripts/lib/cache.js"
 import { ensureSeries } from "@/scripts/lib/catalog.js"
 import {
   ensureLoaded as ensurePrefsLoaded,
@@ -31,7 +34,6 @@ import {
   CHANNEL_VIDEO_SCALE_CHANGED_EVENT,
   getSeriesProgressSummary,
 } from "@/scripts/lib/preferences.js"
-import { providerFetch } from "@/scripts/lib/provider-fetch.js"
 import {
   startDownload,
   resumeDownload,
@@ -102,6 +104,7 @@ import { fmtImdbRating, parseHmsToSeconds } from "@/scripts/lib/format.js"
 import { setRichPresence, clearRichPresence } from "@/scripts/lib/discord-rpc.js"
 import { t, initI18n, getActiveLocale } from "@/scripts/lib/i18n.js"
 import {
+  type VjsLikeHandle,
   mountPlayer,
   getExternalLauncher,
   subscribeExternalPlayerExit,
@@ -161,11 +164,45 @@ const autoplayEpisodeId = urlParams.get("autoplay") === "1"
 let autoplayPending = !!autoplayEpisodeId
 let activePlaylistId = ""
 let creds = { host: "", port: "", user: "", pass: "" }
-let series = null
+type CatalogSeries = {
+  id: number
+  name: string
+  logo: string | null
+  title?: string
+  imdb?: string
+  cover?: string
+  category?: string | null
+  year?: string
+  rating?: string
+  plot?: string
+}
+let series: CatalogSeries | null = null
 let seriesInfoRaw = null
-let episodesByKey = null
+interface SeriesEpisode {
+  id: string | number
+  title?: string
+  season?: number | string
+  episode_num?: number | string
+  container_extension?: string
+  _directUrl?: string
+  plot?: string
+  info?: {
+    movie_image?: string
+    cover_big?: string
+    duration?: string
+    duration_secs?: number | string
+    release_date?: string
+    releaseDate?: string
+    plot?: string
+    overview?: string
+    description?: string
+    rating?: string | number
+  }
+}
+type SeasonMap = Record<string, SeriesEpisode[]>
+let episodesByKey: SeasonMap | null = null
 let currentSeason = ""
-let currentPlayingEpisodeId = null
+let currentPlayingEpisodeId: number | null = null
 let tabsStaggered = false
 let episodesStaggered = false
 let externalPresenceActive = false
@@ -429,6 +466,12 @@ function applyDownloadButtonState(btn, d) {
   btn.dataset.dlStatus = d?.status || "idle"
 }
 
+function seasonContaining(episode: SeriesEpisode | null) {
+  const seasons = episodesByKey
+  if (!episode || !seasons) return undefined
+  return Object.keys(seasons).find(key => seasons[key].includes(episode))
+}
+
 function renderSeasonTabs(seasonKeys) {
   if (!seasonTabs) return
   seasonTabs.replaceChildren()
@@ -441,6 +484,8 @@ function renderSeasonTabs(seasonKeys) {
     const btn = document.createElement("button")
     btn.type = "button"
     btn.dataset.season = key
+    btn.setAttribute("aria-pressed", String(key === currentSeason))
+    btn.setAttribute("aria-controls", "series-episode-list")
     btn.className =
       "rounded-lg px-3 py-1.5 text-sm border outline-none transition-colors " +
       (key === currentSeason
@@ -448,7 +493,7 @@ function renderSeasonTabs(seasonKeys) {
         : "border-line text-fg-2 hover:bg-surface-2 hover:text-fg focus-visible:bg-surface-2 focus-visible:text-fg")
     if (!tabsStaggered) {
       btn.classList.add("dt-child-enter")
-      btn.style.animationDelay = `${340 + tabIndex * 50}ms`
+      btn.style.animationDelay = `${160 + Math.min(tabIndex, 5) * 28}ms`
     }
     btn.textContent = t("series.season", { n: key })
     btn.addEventListener("click", () => {
@@ -457,9 +502,18 @@ function renderSeasonTabs(seasonKeys) {
       const direction = (Number(key) || 0) > (Number(oldKey) || 0) ? 1 : -1
       currentSeason = key
       renderSeasonTabs(seasonKeys)
+      seasonTabs.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
       slotMachineEpisodes(direction)
     })
     seasonTabs.appendChild(btn)
+  }
+  const selected = seasonTabs.querySelector('[aria-pressed="true"]')
+  if (selected) {
+    const tab = selected.getBoundingClientRect()
+    const rail = seasonTabs.getBoundingClientRect()
+    if (tab.left < rail.left || tab.right > rail.right) {
+      seasonTabs.scrollLeft += tab.left - rail.left - (rail.width - tab.width) / 2
+    }
   }
   if (seasonKeys.length) tabsStaggered = true
 }
@@ -499,10 +553,23 @@ function toIndex(value) {
   return Number.isFinite(num) ? num : null
 }
 
+function showEpisodeStill(container: Element, url: unknown) {
+  if (typeof url !== "string" || !/^https?:\/\//i.test(url) || container.querySelector("img")) return
+  const image = document.createElement("img")
+  image.alt = ""
+  image.loading = "lazy"
+  image.decoding = "async"
+  image.referrerPolicy = "no-referrer"
+  image.addEventListener("error", () => image.remove(), { once: true })
+  image.src = url
+  container.prepend(image)
+}
+
 function renderEpisodes() {
   if (!episodeList) return
   closeEpisodeMenu()
   episodeList.replaceChildren()
+  syncResumeAction()
   const eps = episodesByKey?.[currentSeason] || []
   if (!eps.length) {
     const empty = document.createElement("div")
@@ -520,7 +587,7 @@ function renderEpisodes() {
     row.dataset.epNum = String(ep.episode_num ?? "")
     if (!episodesStaggered) {
       row.classList.add("dt-child-enter")
-      row.style.animationDelay = `${400 + Math.min(rowIndex, 9) * 40}ms`
+      row.style.animationDelay = `${200 + Math.min(rowIndex, 6) * 32}ms`
     }
     if (currentPlayingEpisodeId != null && Number(ep.id) === currentPlayingEpisodeId) {
       row.dataset.nowPlaying = "true"
@@ -543,7 +610,10 @@ function renderEpisodes() {
     num.dataset.role = "ep-num"
     num.className =
       "episode-num shrink-0 size-10 rounded-md bg-surface-3 flex items-center justify-center text-sm font-semibold tabular-nums text-fg-2"
-    num.textContent = `E${ep.episode_num || "?"}`
+    const label = document.createElement("span")
+    label.textContent = `E${ep.episode_num || "?"}`
+    num.appendChild(label)
+    showEpisodeStill(num, ep.info?.movie_image || ep.info?.cover_big)
     playBtn.appendChild(num)
 
     const wrap = document.createElement("div")
@@ -567,6 +637,7 @@ function renderEpisodes() {
     const overview = document.createElement("div")
     overview.dataset.role = "ep-overview"
     overview.className = "text-xs text-fg-3 line-clamp-2 empty:hidden mt-0.5"
+    overview.textContent = ep.info?.plot || ep.info?.overview || ep.info?.description || ep.plot || ""
     wrap.appendChild(overview)
 
     playBtn.appendChild(wrap)
@@ -707,8 +778,6 @@ function renderEpisodes() {
     episodeList.appendChild(row)
   }
   if (eps.length) episodesStaggered = true
-  defaultPlayEpisode = pickDefaultPlayEpisode()
-  playTvBtnHandle?.refresh()
   try { window.SpatialNavigation?.makeFocusable?.() } catch {}
   refreshSeasonEnrichment().catch((err) => {
     log.warn("[xt:series-detail] season tmdb enrichment failed:", err)
@@ -734,7 +803,7 @@ document.addEventListener(DOWNLOAD_PROGRESS_EVENT, syncEpisodeDownloadButtons)
 document.addEventListener(DOWNLOADS_LIST_EVENT, syncEpisodeDownloadButtons)
 
 function renderDownloadedEpisodes(downloads) {
-  const byKey = {}
+  const byKey: SeasonMap = {}
   for (const dl of downloads) {
     const src = dl.source || {}
     const seasonKey = String(src.season ?? "1")
@@ -763,12 +832,13 @@ function renderDownloadedEpisodes(downloads) {
   episodesByKey = byKey
   const seasonKeys = Object.keys(byKey).sort((a, b) => Number(a) - Number(b))
   if (!seasonKeys.includes(currentSeason)) {
-    currentSeason = seasonKeys[0] || ""
+    currentSeason = seasonContaining(pickDefaultPlayEpisode()) ?? seasonKeys[0] ?? ""
   }
   renderSeasonTabs(seasonKeys)
   renderEpisodes()
 }
 
+const intros = seriesIntros()
 function applySeriesInfo(data) {
   seriesInfoRaw = data
   const info = data?.info || {}
@@ -794,7 +864,7 @@ function applySeriesInfo(data) {
   heroProviderBackdropUrl = sanitizeProviderBackdropUrl(apiBackdropPath, heroPosterUrl)
   if (heroProviderBackdropUrl) setAmbient(heroProviderBackdropUrl)
   // Hero stays in its skeleton state - settleHero() at the call site decides when to paint it once.
-  let byKey = {}
+  let byKey: SeasonMap = {}
   if (data?.episodes && typeof data.episodes === "object") {
     if (Array.isArray(data.episodes)) {
       for (const ep of data.episodes) {
@@ -813,6 +883,7 @@ function applySeriesInfo(data) {
   const plot = info.plot || info.description || series?.plot || ""
 
   metaYearText = year ? extractDisplayYear(year) : ""
+  intros?.configure(activePlaylistId,seriesId,info,series?.imdb,apiName || series?.name || "",metaYearText)
   metaGenreText = genre || ""
   metaRatingText = fmtImdbRating(rating)
   metaSeasonsText = seasons.length ? `${seasons.length} season${seasons.length > 1 ? "s" : ""}` : ""
@@ -836,7 +907,7 @@ function applySeriesInfo(data) {
   episodesByKey = byKey
   const seasonKeys = Object.keys(byKey).sort((a, b) => Number(a) - Number(b))
   if (!seasonKeys.includes(currentSeason)) {
-    currentSeason = seasonKeys[0] || ""
+    currentSeason = seasonContaining(pickDefaultPlayEpisode()) ?? seasonKeys[0] ?? ""
   }
 
   // Autoplay handoff from /downloads: find the requested episode, switch
@@ -1011,11 +1082,7 @@ function patchEpisodeRow(row, tmdbEpisode) {
     overviewEl.textContent = tmdbEpisode.overview
   }
   const numEl = row.querySelector('[data-role="ep-num"]')
-  if (numEl && tmdbEpisode.stillUrl) {
-    const safeUrl = String(tmdbEpisode.stillUrl).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
-    numEl.style.backgroundImage = `url("${safeUrl}")`
-    numEl.classList.add("bg-cover", "bg-center", "text-white")
-  }
+  if (numEl) showEpisodeStill(numEl, tmdbEpisode.stillUrl)
 }
 
 function patchSeasonEpisodes(episodes) {
@@ -1232,7 +1299,7 @@ async function populateSimilarRail(requestId) {
 // ----------------------------
 // Playback
 // ----------------------------
-let vjs = null
+let vjs: VjsLikeHandle | null = null
 let focusKeeperCleanup: (() => void) | null = null
 let seriesInsights = null
 
@@ -1261,7 +1328,41 @@ function getSeriesInsights() {
 let progressListenersBound = false
 let currentEpisode = null
 /** Resume-or-first-episode pick, kept fresh so "Play on TV" works before any local playback starts. */
-let defaultPlayEpisode = null
+let defaultPlayEpisode: SeriesEpisode | null = null
+const resumeButton = document.getElementById("series-detail-resume")
+
+// Use the same next-episode selection for local playback and the paired TV.
+function syncResumeAction() {
+  defaultPlayEpisode = pickDefaultPlayEpisode()
+  playTvBtnHandle?.refresh()
+  if (!resumeButton) return
+  const episode = defaultPlayEpisode
+  resumeButton.hidden = !episode
+  if (!episode) return
+  const progress = activePlaylistId ? getProgress(activePlaylistId, "episode", episode.id) : null
+  const duration = progress?.duration || episodeDurationSeconds(episode)
+  const label = progress && !progress.completed && progress.position > RESUME_MIN_SECONDS && duration > 0
+    ? t("tv.detail.resumePercent", { percent: Math.min(100, Math.round(progress.position / duration * 100)) })
+    : t("detail.action.play")
+  const season = seasonContaining(episode)
+  const number = episode.episode_num
+  const tag = [season != null && "S" + season, number != null && "E" + number].filter(Boolean).join(" ")
+  const caption = resumeButton.querySelector("span")
+  if (caption) caption.textContent = [label, tag].filter(Boolean).join("  ·  ")
+}
+
+resumeButton?.addEventListener("click", () => {
+  const episode = defaultPlayEpisode
+  if (!episode || !episodesByKey) return
+  const keys = Object.keys(episodesByKey).sort((a, b) => Number(a) - Number(b))
+  const season = seasonContaining(episode)
+  if (season != null && season !== currentSeason) {
+    currentSeason = season
+    renderSeasonTabs(keys)
+    renderEpisodes()
+  }
+  playEpisode(episode)
+})
 let pipBtnBound = false
 let scaleBtnBound = false
 let statsBtnBound = false
@@ -1298,7 +1399,7 @@ function setupPipButton(player) {
 
 // One display-mode override per series (not per episode) - same mounted
 // player and container across episode changes.
-const videoScaleController = createVideoScaleController(() => (vjs ? vjs.el() : null))
+const videoScaleController = createVideoScaleController(() => vjs?.el?.() ?? null)
 
 function resolveVideoScaleMode() {
   if (activePlaylistId && series) {
@@ -1377,6 +1478,7 @@ async function openDisplayModeDialog() {
 
 function progressExtrasFor(ep) {
   return {
+    extension: ep.container_extension || "mp4",
     seriesId: series?.id ?? null,
     season: ep.season ?? currentSeason ?? null,
     episodeNum: ep.episode_num ?? null,
@@ -1439,7 +1541,7 @@ function findEpisodeById(episodeId) {
 }
 
 /** Mirrors the poster-badge "resume next episode" pick, falling back to the first episode overall. */
-function pickDefaultPlayEpisode() {
+function pickDefaultPlayEpisode(): SeriesEpisode | null {
   if (!episodesByKey) return null
   if (activePlaylistId && series) {
     const summary = getSeriesProgressSummary(activePlaylistId, series.id)
@@ -1529,6 +1631,7 @@ async function playEpisode(episode, options = {}) {
   if (requestId !== playRequestId) return
   // Ahead of every await that can register a proxy/remux session for this run.
   retirePreviousPlayback()
+  intros?.stop()
   dismissUpNext()
 
   if (activePlaylistId) {
@@ -1686,13 +1789,14 @@ async function playEpisode(episode, options = {}) {
       if (nextEp) showUpNextOverlay(nextEp)
     },
     onMounted: () => {
+      if (vjs && requestId === playRequestId) intros?.play(vjs,episode.season ?? seasonContaining(episode) ?? currentSeason,episode.episode_num)
       pushEpisodePresence(episode)
       externalPresenceActive = false
     },
   })
 }
 
-function pushEpisodePresence(episode) {
+function pushEpisodePresence(episode: SeriesEpisode | null) {
   if (!activePlaylistId || !series || !episode) return
   setRichPresence({
     playlistId: activePlaylistId,
@@ -1858,13 +1962,15 @@ let upNextEl = null
 let upNextTimer = null
 let upNextKeyHandler = null
 let upNextActive = false
+let upNextLayout = null
+let upNextFocus = null
 
 function findNextEpisode(currentEp) {
   if (!episodesByKey || !currentEp) return null
   const seasonKeys = Object.keys(episodesByKey).sort(
     (a, b) => Number(a) - Number(b)
   )
-  const currentSeasonKey = String(currentEp.season ?? currentSeason ?? "")
+  const currentSeasonKey = String(currentEp.season ?? seasonContaining(currentEp) ?? currentSeason ?? "")
   const inSeason = episodesByKey[currentSeasonKey] || []
   const idx = inSeason.findIndex((ep) => Number(ep.id) === Number(currentEp.id))
   if (idx >= 0 && idx + 1 < inSeason.length) {
@@ -1884,12 +1990,17 @@ function dismissUpNext() {
     upNextTimer = null
   }
   if (upNextKeyHandler) {
-    document.removeEventListener("keydown", upNextKeyHandler, true)
+    window.removeEventListener("keydown", upNextKeyHandler, true)
     upNextKeyHandler = null
   }
   if (upNextEl) {
+    upNextLayout?.disconnect()
+    upNextLayout = null
+    upNextEl.parentElement?.classList.remove("lf-up-next-compact")
     upNextEl.remove()
     upNextEl = null
+    if (upNextFocus?.isConnected) upNextFocus.focus({preventScroll:true})
+    upNextFocus = null
   }
   upNextActive = false
 }
@@ -1898,8 +2009,8 @@ function getUpNextHost() {
   // Prefer the Video.js root element so the card travels with the player
   // into fullscreen. Fall back to the outer wrap if Video.js hasn't mounted
   // yet (e.g. user hit the Restart-from-beginning path).
-  const vjsRoot = vjs?.el?.()
-  return vjsRoot || playerWrap || null
+  const root = vjs?.el?.() || playerWrap
+  return root?.querySelector(".art-video-player") || root || null
 }
 
 function showUpNextOverlay(next) {
@@ -1914,7 +2025,7 @@ function showUpNextOverlay(next) {
 
   upNextEl = document.createElement("div")
   upNextEl.className =
-    "up-next-card absolute right-3 bottom-3 z-30 max-w-sm w-[min(22rem,calc(100%-1.5rem))] " +
+    "up-next-card absolute right-3 max-w-sm " +
     "rounded-2xl border border-line bg-surface/95 backdrop-blur-md shadow-2xl " +
     "p-4 flex flex-col gap-3 ring-1 ring-accent/30"
   upNextEl.setAttribute("role", "dialog")
@@ -1978,7 +2089,24 @@ function showUpNextOverlay(next) {
   upNextEl.appendChild(actions)
 
   if (host === playerWrap) host.classList.add("relative")
+  upNextFocus = document.activeElement
   host.appendChild(upNextEl)
+  const controls = Array.from(host.querySelectorAll<HTMLElement>(".shaka-bottom-controls, .lf-transport, .art-bottom > .art-progress, .art-controls, .vjs-control-bar"))
+  function placeCard() {
+    if (!host || !upNextEl) return
+    const bottom = host.getBoundingClientRect().bottom
+    const inset = Math.max(12,...controls.filter(el=>el.offsetHeight>0).map(el=>bottom-el.getBoundingClientRect().top+12))
+    const compact = host.clientHeight < upNextEl.scrollHeight + inset + 52
+    host.classList.toggle("lf-up-next-compact",compact)
+    upNextEl.style.bottom = (compact ? 8 : inset) + "px"
+  }
+  placeCard()
+  if (typeof ResizeObserver !== "undefined") {
+    upNextLayout = new ResizeObserver(placeCard)
+    upNextLayout.observe(host)
+    for (const control of controls) upNextLayout.observe(control)
+  }
+  playNowBtn.focus({preventScroll:true})
 
   let remaining = UPNEXT_SECONDS
   const tick = () => {
@@ -2002,15 +2130,16 @@ function showUpNextOverlay(next) {
 
   upNextKeyHandler = (event) => {
     if (event.ctrlKey || event.altKey || event.metaKey) return
-    if (event.key === "Enter") {
-      event.preventDefault()
-      playNowBtn.click()
-      return
-    }
-    // Any other key cancels - matches Plex/Netflix UX.
-    dismissUpNext()
+    if (["ArrowLeft","ArrowRight","Tab"].includes(event.key)) {
+      (document.activeElement === playNowBtn ? skipBtn : playNowBtn).focus()
+    } else if (event.key === "Enter" || event.key === " ") {
+      if (!event.repeat) (document.activeElement === skipBtn ? skipBtn : playNowBtn).click()
+    } else if (event.key === "Escape" || event.key === "Backspace") dismissUpNext()
+    else return
+    event.preventDefault()
+    event.stopImmediatePropagation()
   }
-  document.addEventListener("keydown", upNextKeyHandler, true)
+  window.addEventListener("keydown", upNextKeyHandler, true)
 }
 
 // ----------------------------
@@ -2064,6 +2193,7 @@ document.addEventListener("xt:progress-changed", (e) => {
   const detail = e.detail
   if (!detail || detail.playlistId !== activePlaylistId) return
   if (detail.kind !== "episode") return
+  syncResumeAction()
   if (!episodeList) return
   const row = episodeList.querySelector(
     `.episode-row[data-ep-id="${CSS.escape(String(detail.id))}"]`
@@ -2109,6 +2239,7 @@ async function boot() {
     return
   }
 
+  intros?.stop()
   // A playlist switch re-boots: dispose any player from the previous playlist
   // and clear episode/season/up-next state so nothing leaks across.
   playRequestId++
@@ -2128,6 +2259,8 @@ async function boot() {
   currentEpisode = null
   currentPlayingEpisodeId = null
   currentSeason = ""
+  defaultPlayEpisode = null
+  if (resumeButton) resumeButton.hidden = true
   dismissUpNext()
   closeEpisodeMenu()
 
@@ -2162,8 +2295,20 @@ async function boot() {
   await ensurePrefsLoaded()
   creds = await loadCreds()
 
+  // A saved detail URL must pass the same visibility check as the grid,
+  // even before a cold catalog finishes loading.
+  if (hostedLibrary()) {
+    await hydrateCatalog(active._id, "series")
+    if (!getCached(active._id, "series")) {
+      try { await ensureSeries(creds, active._id) } catch { /* No verified catalog. */ }
+    }
+    if (!visibleTitle(active._id, "series", seriesId)) {
+      location.replace("/series")
+      return
+    }
+  }
   const list = getCached(active._id, "series")
-  const catalogSeries = list?.data?.find((entry) => Number(entry.id) === seriesId) || null
+  const catalogSeries: CatalogSeries | null = list?.data?.find((entry: CatalogSeries) => Number(entry.id) === seriesId) || null
 
   const seriesDownloads = listDownloads().filter(
     (d) =>
@@ -2284,6 +2429,7 @@ async function boot() {
       if (!r.ok) throw new Error(await r.text())
       const data = await r.json()
       setCached(active._id, `series_info_${seriesId}`, data, SERIES_INFO_TTL_MS)
+      rememberProviderDetails(active, "series", seriesId, data)
       if (enrichRequestIdForThisBoot === enrichRequestId) {
         applySeriesInfo(data)
         // applySeriesInfo rebuilds meta text and episode rows, wiping the merge; reassert it.
@@ -2365,7 +2511,11 @@ async function boot() {
     }
   }
 
-  setTimeout(() => favBtn?.focus?.(), 0)
+  setTimeout(() => {
+    if (currentPlayingEpisodeId != null) return
+    const primary = resumeButton && !resumeButton.hidden ? resumeButton : favBtn
+    primary?.focus({ preventScroll: true })
+  }, 0)
 }
 
 document.addEventListener("xt:active-changed", () => boot())

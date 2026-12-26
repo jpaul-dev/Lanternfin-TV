@@ -2,6 +2,7 @@
 import Layout from "@/layouts/Layout.astro"
 import {
   IconChevronLeft,
+  IconPlayerPlayFilled,
   IconBookmark,
   IconBrandYoutube,
   IconPictureInPicture,
@@ -16,13 +17,13 @@ import {
 ---
 
 <Layout pageTitle="Series">
-  <main class="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden custom-scroll">
+  <main class="library-detail flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden custom-scroll">
     <div
       class="relative w-full max-w-480 mx-auto px-4 md:px-6 lg:px-8 pt-4 lg:pt-6 pb-12 flex flex-col gap-5 isolate">
 
       <div data-modal-ambient id="series-detail-ambient" aria-hidden="true"></div>
 
-      <div class="relative z-10 flex flex-col gap-5">
+      <div class="detail-flow relative z-10 flex flex-col gap-5">
 
         <a
           href="/series"
@@ -67,7 +68,7 @@ import {
         </div>
 
         <!-- Hero -->
-        <div class="w-full">
+        <div class="detail-media w-full">
           <div
             id="series-detail-poster"
             class="dt-hero skel aspect-2/3 sm:aspect-video w-full mx-auto overflow-hidden rounded-xl bg-surface-2 ring-1 ring-line
@@ -116,6 +117,10 @@ import {
         </div>
 
         <div class="dt-enter dt-stagger-2 flex flex-wrap items-center gap-2">
+          <button id="series-detail-resume" type="button" hidden class="btn-primary">
+            <IconPlayerPlayFilled aria-hidden="true" class="btn-icon" />
+            <span></span>
+          </button>
           <button
             id="series-detail-fav"
             type="button"
@@ -255,6 +260,34 @@ import {
           </aside>
         </div>
 
+        <details id="series-intros" hidden class="text-sm">
+          <summary class="cursor-pointer py-3 text-fg-2">Skip intro <span data-intro-state class="text-accent ml-2"></span></summary>
+          <div class="grid gap-3 max-w-xl pb-4">
+            <label class="flex items-center gap-2"><input type="checkbox" name="enabled" class="size-5">Show Skip intro for matching episodes</label>
+            <p role="status" class="text-fg-2"></p>
+            <form class="flex gap-2 items-end flex-wrap">
+              <label class="grid gap-1">Series IMDb ID
+                <input name="imdb" class="rounded-lg border border-line bg-surface px-3 py-2 min-w-0 w-full" maxlength="80" spellcheck="false" autocomplete="off" />
+              </label>
+              <button type="submit" class="btn-secondary">Save</button>
+            </form>
+            <p class="text-fg-3">Leave blank to use your provider’s ID. Changes stay on this browser.</p>
+            <p class="text-fg-2">Timing data from <a class="underline" href="https://skipdb.tv/data" target="_blank" rel="noreferrer">SkipDB</a> under <a class="underline" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">ODbL 1.0</a> and <a class="underline" href="https://skipdb.tv/license" target="_blank" rel="noreferrer">Service Provider Reciprocity</a>.</p>
+          </div>
+        </details>
+
+        <!-- Season tabs -->
+        <div
+          id="series-season-tabs"
+          class="flex gap-2 custom-scroll overflow-x-auto py-1 px-1 -mx-1">
+        </div>
+
+        <!-- Episode list -->
+        <div
+          id="series-episode-list"
+          class="flex flex-col gap-1.5">
+        </div>
+
         <section id="series-detail-cast" hidden class="dt-enter flex flex-col gap-3">
           <h2 class="text-lg font-semibold tracking-[-0.02em]" data-i18n="detail.cast">Cast</h2>
           <div
@@ -270,19 +303,6 @@ import {
             class="flex gap-3 overflow-x-auto custom-scroll snap-x snap-mandatory -mx-2 px-2 py-1">
           </div>
         </section>
-
-        <!-- Season tabs -->
-        <div
-          id="series-season-tabs"
-          class="flex flex-wrap gap-2 border-b border-line pb-3"
-          role="tablist">
-        </div>
-
-        <!-- Episode list -->
-        <div
-          id="series-episode-list"
-          class="flex flex-col gap-1.5">
-        </div>
 
       </div>
     </div>

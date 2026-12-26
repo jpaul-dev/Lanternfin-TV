@@ -1,6 +1,11 @@
 // Per-playlist favorites + recently-played + playback progress + view
 // preferences (hidden categories, sort order), persisted alongside creds.
+import { visibleTitle } from "./cache.js"
+import { hostedLibrary, registerLibraryFilters, resetLibraryFilters } from "./library-visibility.js"
 import { Store } from "@tauri-apps/plugin-store"
+import { homeReady, homeEnabled } from "./home-client"
+import { viewerStorageKey } from "./home-viewer"
+import { mergeHomeProgress, shareProgress } from "./home-library"
 import { getProgressRetentionDays } from "@/scripts/lib/app-settings.js"
 import { normalizeVideoScale, VIDEO_SCALE_MODES } from "@/scripts/lib/video-scale.ts"
 import {
@@ -15,7 +20,7 @@ const isTauri =
   typeof window !== "undefined" &&
   (!!window.__TAURI_INTERNALS__ || !!window.__TAURI__)
 
-const STORAGE_KEY = "xt_prefs"
+const STORAGE_KEY = viewerStorageKey("xt_prefs")
 const VALID_CATEGORY_SORTS = new Set(["default", "az", "za"])
 const LANG_FILTER_PATTERN = /^[A-Z0-9+]{0,8}$/
 const RECENT_CAP = 30
@@ -131,7 +136,7 @@ async function writeRaw(data) {
   const json = JSON.stringify(data)
   try {
     localStorage.setItem(STORAGE_KEY, json)
-    if (json.length <= COOKIE_MIRROR_MAX_BYTES) setCookie(STORAGE_KEY, json)
+    if (STORAGE_KEY === 'xt_prefs' && json.length <= COOKIE_MIRROR_MAX_BYTES) setCookie(STORAGE_KEY, json)
   } catch (writeError) {
     log.error("[xt:prefs] localStorage/cookie write failed:", writeError)
     // Drop any stale copy so readRaw falls through to the plugin store below
@@ -461,8 +466,16 @@ function dehydrate() {
 export function ensureLoaded() {
   if (loadPromise) return loadPromise
   loadPromise = (async () => {
+    await homeReady()
+    if (homeEnabled()) { const { getState } = await import("./creds.js"); await getState() }
     const raw = await readRaw()
-    hydrate(raw)
+    const shared = mergeHomeProgress(raw)
+    hydrate(shared)
+    registerLibraryFilters((id, kind) => {
+      const select = getCategoryMode(id, kind) === "select"
+      return { select, names: select ? getAllowedCategories(id, kind) : getHiddenCategories(id, kind) }
+    })
+    if (homeEnabled() && JSON.stringify(raw) !== JSON.stringify(shared)) await writeRaw(dehydrate())
   })()
   return loadPromise
 }
@@ -704,7 +717,8 @@ export function getAllGlobalWatchlist() {
  */
 export function getRecents(playlistId, kind) {
   const e = cache.get(playlistId)
-  return e ? e[recKey(kind)] : []
+  const rows = e ? e[recKey(kind)] : []
+  return hostedLibrary() ? rows.filter(row => visibleTitle(playlistId, kind, row.id)) : rows
 }
 
 /**
@@ -918,6 +932,7 @@ export function setProgress(playlistId, kind, id, position, duration, extras) {
     completed,
   }
   bucket[String(id)] = next
+  shareProgress(playlistId, kind, id, next)
   trimBucket(bucket)
   scheduleSave()
 
@@ -963,6 +978,7 @@ export function markCompleted(playlistId, kind, id, extras) {
     completed: true,
   }
   bucket[String(id)] = next
+  shareProgress(playlistId, kind, id, next)
   trimBucket(bucket)
   scheduleSave()
   dispatch(EVT_PROGRESS_CHANGED, {
@@ -989,6 +1005,7 @@ export function clearProgress(playlistId, kind, id) {
   const bucket = e[progKey(kind)]
   if (!(String(id) in bucket)) return
   delete bucket[String(id)]
+  shareProgress(playlistId, kind, id, null)
   scheduleSave()
   dispatch(EVT_PROGRESS_CHANGED, { playlistId, kind, id, removed: true })
 }
@@ -1009,6 +1026,8 @@ export async function clearViewingHistory() {
     entry.recLive = []
     entry.recVod = []
     entry.recSeries = []
+    for (const id of Object.keys(entry.progVod)) shareProgress(playlistId, "vod", id, null)
+    for (const id of Object.keys(entry.progEpisode)) shareProgress(playlistId, "episode", id, null)
     entry.progVod = Object.create(null)
     entry.progEpisode = Object.create(null)
     removed += count
@@ -1039,12 +1058,12 @@ export function getContinueWatching(playlistId, limit = 6) {
   for (const [id, p] of Object.entries(e.progVod)) {
     if (p?.completed) continue
     if (!(p?.position > 0)) continue
-    out.push({ kind: "vod", id, ...p })
+    if (visibleTitle(playlistId,"vod",id)) out.push({ kind: "vod", id, ...p })
   }
   for (const [id, p] of Object.entries(e.progEpisode)) {
     if (p?.completed) continue
     if (!(p?.position > 0)) continue
-    out.push({ kind: "episode", id, ...p })
+    if (visibleTitle(playlistId,"series",p.seriesId)) out.push({ kind: "episode", id, ...p })
   }
   out.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
   return out.slice(0, Math.max(0, limit))
@@ -1241,6 +1260,7 @@ export function setCategoryHidden(playlistId, kind, categoryId, hidden) {
   else if (!hidden && had) set.delete(id)
   else return
   scheduleSave()
+  resetLibraryFilters()
   dispatch(EVT_HIDDEN_CHANGED, { playlistId, kind, categoryId: id, hidden })
 }
 
@@ -1312,6 +1332,7 @@ export function setCategoryAllowed(playlistId, kind, categoryId, allowed) {
   else if (!allowed && had) set.delete(id)
   else return
   scheduleSave()
+  resetLibraryFilters()
   dispatch(EVT_ALLOWED_CHANGED, { playlistId, kind, categoryId: id, allowed })
 }
 
@@ -1332,6 +1353,7 @@ export function setAllowedCategories(playlistId, kind, categoryIds) {
   }
   entry[allowedKey(kind)] = next
   scheduleSave()
+  resetLibraryFilters()
   dispatch(EVT_ALLOWED_CHANGED, { playlistId, kind })
 }
 
@@ -1350,6 +1372,7 @@ export function setCategoryMode(playlistId, kind, mode) {
   if (entry[catModeKey(kind)] === next) return
   entry[catModeKey(kind)] = next
   scheduleSave()
+  resetLibraryFilters()
   dispatch(EVT_CAT_MODE_CHANGED, { playlistId, kind, mode: next })
 }
 
@@ -1836,3 +1859,13 @@ export async function restorePrefs(snapshot) {
   hydrate(snapshot && typeof snapshot === "object" ? snapshot : {})
   await writeRaw(dehydrate())
 }
+
+if (typeof document !== "undefined") document.addEventListener("lf:home-changed", async () => {
+  if (!loadPromise || !homeEnabled()) return
+  await loadPromise
+  const current = dehydrate(), next = mergeHomeProgress(current)
+  if (JSON.stringify(current) === JSON.stringify(next)) return
+  hydrate(next)
+  scheduleSave()
+  for (const playlistId of Object.keys(next)) dispatch(EVT_PROGRESS_CHANGED, { playlistId, shared: true })
+})

@@ -1,4 +1,5 @@
 // IndexedDB-backed catalog cache with in-memory hydration layer
+import { hostedLibrary, isLibraryList, visibleList } from "./library-visibility.js"
 import { log } from "@/scripts/lib/log.js"
 import { createTimedIdbOpener } from "@/scripts/lib/idb-open.ts"
 
@@ -230,6 +231,9 @@ export async function hydrate(entryId, kind) {
   const p = (async () => {
     const obj = await idbGet(key)
     if (obj && typeof obj === "object" && "data" in obj) {
+      // Prior Home catalog entries dropped provider adult markers. Refresh
+      // those lists once, without touching progress, profiles or detail caches.
+      if (hostedLibrary() && isLibraryList(kind) && obj.ratingVersion !== 1) return
       _mem.set(key, obj)
     }
   })()
@@ -266,13 +270,37 @@ export function getCached(entryId, kind) {
   const e = _mem.get(key)
   if (!e) return null
   const age = Date.now() - e.fetchedAt
-  return { data: e.data, fetchedAt: e.fetchedAt, age, stale: age > e.ttl }
+  return { data: visibleList(entryId, kind, e.data), fetchedAt: e.fetchedAt, age, stale: age > e.ttl }
+}
+
+const titleIndexes = new WeakMap()
+export function titleIndex(rows) {
+  if (!Array.isArray(rows)) return new Map()
+  let index = titleIndexes.get(rows)
+  if (!index) {
+    index = new Map()
+    for (const row of rows) index.set(String(row.id), row)
+    titleIndexes.set(rows, index)
+  }
+  return index
+}
+export function visibleTitle(entryId, kind, id) {
+  if (!hostedLibrary()) return true
+  const rows = getCached(entryId, kind)?.data ?? (kind === "live" ? getCached(entryId, "m3u")?.data : null)
+  if (!Array.isArray(rows)) return false
+  return titleIndex(rows).has(String(id))
+}
+
+// Settings can restore a category without revealing adult-only groups.
+export function categoryRows(entryId, kind) {
+  const rows = _mem.get(makeKey(entryId, kind))?.data
+  return rows ? visibleList(entryId, kind, rows, true) : []
 }
 
 export function setCached(entryId, kind, data, ttlMs) {
   if (!entryId) return
   const key = makeKey(entryId, kind)
-  const payload = { data, fetchedAt: Date.now(), ttl: ttlMs }
+  const payload = { data, fetchedAt: Date.now(), ttl: ttlMs, ...(isLibraryList(kind) ? { ratingVersion:1 } : {}) }
   _mem.set(key, payload)
   idbPut(key, payload).catch((e) =>
     log.warn("[xt:cache] IDB write failed:", e)
@@ -363,7 +391,7 @@ export async function cachedFetch(entryId, kind, ttlMs, fetcher, opts = {}) {
     try {
       const data = await fetcher()
       setCached(entryId, kind, data, ttlMs)
-      return { data, fromCache: false, age: 0, stale: false }
+      return { data: visibleList(entryId, kind, data), fromCache: false, age: 0, stale: false }
     } finally {
       _inflightFetch.delete(inflightKey)
     }

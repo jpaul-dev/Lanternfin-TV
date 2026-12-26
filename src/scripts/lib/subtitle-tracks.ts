@@ -15,6 +15,7 @@ import {
 import type { MkvSubtitleSession, MkvCue } from "@/scripts/lib/vod-proxy.js"
 
 export interface SubtitleRegistrar {
+  owns?(track: TextTrack): boolean
   addTrack(label: string, language: string): TextTrack | null
   removeAllTracks(): void
   trackListTarget(): EventTarget | null
@@ -28,6 +29,7 @@ export interface SubtitleManagerOptions {
 }
 
 export interface SubtitleManager {
+  tracks(): { id: string; label: string; active: boolean }[]
   setSource(sourceUrl: string | null, mimeType?: string | null, mkvSession?: MkvSubtitleSession | null): void
   select(index: number): void
   /** Shifts cue times by delta; delta 0 probes the offset without shifting. */
@@ -411,13 +413,16 @@ export function createSubtitleManager(options: SubtitleManagerOptions): Subtitle
     teardownTracks()
   }
 
-  return { setSource, select, nudgeDelay, detach }
+  return { setSource, select, nudgeDelay, detach,
+    tracks: () => managedTracks.map(({ textTrack }, i) => ({ id: String(i), label: textTrack.label, active: textTrack.mode === "showing" })),
+  }
 }
 
 // No removeTextTrack API exists, so removed native tracks are drained and pooled for reuse.
 export function createNativeTrackRegistrar(
   getVideo: () => HTMLVideoElement | null,
 ): SubtitleRegistrar {
+  const owned = new WeakSet<TextTrack>()
   const pool = new Map<string, TextTrack[]>()
   const managed: TextTrack[] = []
 
@@ -430,6 +435,7 @@ export function createNativeTrackRegistrar(
   }
 
   return {
+    owns: track => owned.has(track),
     addTrack(label, language) {
       const video = getVideo()
       if (!video) return null
@@ -442,6 +448,7 @@ export function createNativeTrackRegistrar(
         return reused
       }
       const track = video.addTextTrack("subtitles", label, language)
+      owned.add(track)
       managed.push(track)
       return track
     },
@@ -565,7 +572,7 @@ export function createHlsSubtitleSource(hls: any): HlsSubtitleSource {
 export function attachArtplayerHlsSubtitleControl(
   art: any,
   translate: (key: string) => string,
-): { setSource(source: HlsSubtitleSource | null): void; dispose(): void } {
+): { getSource(): HlsSubtitleSource | null; setSource(source: HlsSubtitleSource | null): void; dispose(): void } {
   let activeSource: HlsSubtitleSource | null = null
   let unsubscribe: (() => void) | null = null
   let readyHandlerBound = false
@@ -619,6 +626,7 @@ export function attachArtplayerHlsSubtitleControl(
   }
 
   return {
+    getSource: () => activeSource,
     setSource(source) {
       unsubscribe?.()
       unsubscribe = null

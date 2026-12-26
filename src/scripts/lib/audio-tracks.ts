@@ -313,7 +313,7 @@ export function attachVideoJsAudioMenu(
 export function attachArtplayerAudioControl(
   art: any,
   translate: (key: string) => string,
-): { setSource(source: AudioTrackSource | null): void; dispose(): void } {
+): { getSource(): AudioTrackSource | null; setSource(source: AudioTrackSource | null): void; dispose(): void } {
   let activeSource: AudioTrackSource | null = null
   let unsubscribe: (() => void) | null = null
   let readyHandlerBound = false
@@ -363,6 +363,7 @@ export function attachArtplayerAudioControl(
   }
 
   return {
+    getSource: () => activeSource,
     setSource(source) {
       unsubscribe?.()
       unsubscribe = null

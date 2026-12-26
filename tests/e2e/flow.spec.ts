@@ -151,11 +151,23 @@ test("login -> live TV -> play a channel -> open EPG", async ({ page }) => {
   const firstRow = page.locator('.channel-row[data-idx="0"]')
   await expect(firstRow).toContainText(FIRST_CHANNEL_NAME)
 
+  await expect(firstRow.locator(".guide-cell").first()).toContainText(LIVE_PROGRAMME_TITLE)
+  await expect(firstRow.locator(".guide-cell").last()).toContainText("Programme 4")
+  await expect(page.locator("#guide-preview")).toContainText(LIVE_PROGRAMME_TITLE)
+  await page.locator('#channel-view [data-view="list"]').click()
+  await expect(firstRow.locator(".channel-now")).toContainText(LIVE_PROGRAMME_TITLE)
+  await page.locator('#channel-view [data-view="guide"]').click()
+  for (const width of [320, 390, 844, 1366]) {
+    await page.setViewportSize({width, height: width === 844 ? 390 : 768})
+    await expect(firstRow.locator(".guide-cell").last()).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
   const manifestRequest = page.waitForRequest(/\/live\/1\.m3u8$/)
   await firstRow.locator('button[data-role="play"]').click()
   await manifestRequest
 
   await expect(firstRow).toHaveAttribute("data-now-playing", "true")
+  await expect(page.locator("#guide-preview")).toBeHidden()
   await expect(page.locator("#current")).toContainText(FIRST_CHANNEL_NAME)
   await expect
     .poll(() => page.locator("#player").evaluate((el) => el.hasAttribute("hidden")))
@@ -173,4 +185,13 @@ test("login -> live TV -> play a channel -> open EPG", async ({ page }) => {
 
   const liveProgramme = page.locator(`.epg-cell[title*="${LIVE_PROGRAMME_TITLE}"]`).first()
   await expect(liveProgramme).toBeVisible()
+  for (const width of [320, 390, 844, 1366]) {
+    await page.setViewportSize({width, height: width === 844 ? 390 : 768})
+    await page.locator("#epg-now").click()
+    await expect.poll(() => page.evaluate(() => {
+      const line = document.querySelector("[data-now-line]")?.getBoundingClientRect()
+      const info = document.querySelector(".epg-row > :first-child")?.getBoundingClientRect()
+      return !!line && !!info && line.x >= info.right && line.x < window.innerWidth
+    })).toBe(true)
+  }
 })

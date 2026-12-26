@@ -62,8 +62,14 @@ tests/visual/**/*-darwin.png
 # snap packaging: CI drops the release .deb here before building
 packaging/snap/local/
 
-# Cloudflare Worker local secrets and build output
+# Keep locally downloaded SkipDB data outside releases
+skipdb-dump.json
+
+# Ignore private files left by earlier installations
+pairing-service/
 proxy/.dev.vars
 proxy/node_modules/
 proxy/.wrangler/
 proxy/worker-configuration.d.ts
+
+/packaging/flatpak/app.deb

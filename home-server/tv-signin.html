@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Sign in on TV · Lanternfin Home</title>
+<style>
+:root{color-scheme:dark;font:17px/1.5 system-ui,sans-serif;background:#101527;color:#f4faf7}body{min-height:90vh;margin:0;display:grid;place-items:center;padding:1rem}main{width:min(100%,25rem)}.brand{display:flex;align-items:center;gap:.35em;font-weight:650;letter-spacing:-.035em;font-size:21px}.brand span{color:#59dbc3}h1{font-size:clamp(1.7rem,6vw,2.6rem);line-height:1.12}p{color:#c8d2e7}button,a{display:inline-block;color:inherit;background:#222d49;border:1px solid #3a4867;border-radius:.7rem;padding:.7rem 1rem;font:inherit;text-decoration:none;cursor:pointer}button:first-child,a{background:#59dbc3;color:#101527;font-weight:650}button:focus-visible,a:focus-visible{outline:3px solid white;outline-offset:3px}#actions{display:flex;flex-wrap:wrap;gap:.5rem}#actions[hidden],[hidden]{display:none}#actions button{flex-grow:1}main{min-width:0;overflow-wrap:anywhere}#app{margin-top:1rem}button:disabled{opacity:.55}
+</style></head><body><main data-request="REQUEST_ID"><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="40" height="40" viewBox="0 0 512 512"><rect x="16" y="16" width="480" height="480" rx="120" fill="#102934"/><path d="M138 174h192l52 82-52 82H138l46-82z" fill="#59dbc3"/><path d="M218 196v120l96-60z" fill="#102934"/><circle cx="362" cy="148" r="29" fill="#ffcb69"/><path d="M160 356h172" stroke="#ffcb69" stroke-width="16" stroke-linecap="round"/></svg>Lanternfin <span>Home</span></div>
+<h1 id="title">Sign in on your TV</h1><p id="status" role="status">Open this request in the browser or Lanternfin app where you’re signed in to this Home.</p>
+<div id="actions" hidden><button id="yes">Yes, sign in</button> <button id="no">No</button></div>
+<a id="app" href="lanternfin://approve-tv/REQUEST_ID">Open in Lanternfin</a>
+<script defer src="/_home/tv-signin.js"></script></main></body></html>

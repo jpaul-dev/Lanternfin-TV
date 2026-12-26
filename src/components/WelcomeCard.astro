@@ -1,13 +1,9 @@
 ---
-import { IconPlus, IconSparkles, IconUpload } from "@tabler/icons-svelte";
+import { IconHome, IconPlus, IconSparkles, IconUpload } from "@tabler/icons-svelte";
 ---
 
 <div class="welcome-enter welcome-card rounded-2xl border border-line bg-surface text-center">
-	<p
-		data-i18n="welcome.eyebrow"
-		class="welcome-eyebrow font-sans font-medium uppercase tracking-wider text-fg-3">
-		Welcome
-	</p>
+	<div class="welcome-brand"><img src="/favicon.svg" height="40" width="40" alt="" />Lanternfin <span>TV</span></div>
 	<h1
 		id="welcome-heading"
 		data-i18n="welcome.heading"
@@ -22,6 +18,10 @@ import { IconPlus, IconSparkles, IconUpload } from "@tabler/icons-svelte";
 	</p>
 
 	<div class="welcome-actions flex flex-col sm:flex-row gap-2.5 sm:gap-3 sm:justify-center">
+		<button type="button" class="btn-primary" id="welcome-home" hidden>
+			<IconHome aria-hidden="true" class="btn-icon" />
+			Connect to Home
+		</button>
 		<a href="/login" class="btn-primary">
 			<IconPlus aria-hidden="true" class="btn-icon" />
 			<span data-i18n="playlist.addCta">Add a playlist</span>
@@ -64,6 +64,23 @@ import { IconPlus, IconSparkles, IconUpload } from "@tabler/icons-svelte";
 </div>
 
 <style>
+	.welcome-card {
+		border: none; background: radial-gradient(ellipse at top, var(--color-surface-2), transparent 85%);
+		padding: clamp(1rem, 3vw, 3rem); border-radius: 1.75rem;
+	}
+	.welcome-brand { display: flex; align-items: center; justify-content: center; gap: .25em; font-size: 1.125rem; font-weight: 650; margin-bottom: 1.25rem; }
+	.welcome-brand span { color: var(--color-accent); }
+	.welcome-heading { color: var(--color-fg); font-weight: 600; font-size: clamp(2rem, 4vi, 3.5rem); letter-spacing: -.04em; line-height: 1.08; text-wrap: balance; }
+	.welcome-actions { flex-wrap: wrap; }
+	.welcome-actions > :is(a,button) { border-radius: 1.75rem; min-height: 46px; }
+	#welcome-home[hidden] { display: none; }
+	#welcome-home { background: var(--color-accent); color: var(--color-on-accent); }
+	#welcome-home:hover { filter: brightness(1.1); }
+	@media(max-height: 600px), (max-width: 440px) {
+		.welcome-card { padding: .875rem; }
+		.welcome-actions, .welcome-fineprint, .welcome-restore-row { margin-top: .75rem; }
+		.welcome-brand { margin-bottom: .75rem; }
+	}
 	.welcome-enter {
 		animation: welcome-enter 500ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 	}
@@ -80,6 +97,13 @@ import { IconPlus, IconSparkles, IconUpload } from "@tabler/icons-svelte";
 </style>
 
 <script>
+	import { homeEnabled } from "@/scripts/lib/home-client"
+	import { openHomeSettings } from "@/scripts/lib/home-ui"
+	const connect = document.getElementById("welcome-home")
+	if (connect && !homeEnabled()) {
+		connect.hidden = false
+		connect.addEventListener("click", openHomeSettings)
+	}
 	import { bindBackupRestore } from "@/scripts/lib/restore-backup.js";
 
 	const btn = document.getElementById(

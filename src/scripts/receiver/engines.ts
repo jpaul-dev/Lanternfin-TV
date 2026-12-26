@@ -7,7 +7,7 @@ import {
   type Mounted,
   type VjsLikeHandle,
 } from "@/scripts/lib/player-runtime"
-import { getPlayerBackend } from "@/scripts/lib/app-settings.js"
+import { DEFAULT_PLAYER_BACKEND, getPlayerBackend } from "@/scripts/lib/app-settings.js"
 import type { CastDescriptorV1 } from "@/scripts/lib/tv-cast-descriptor"
 import { t } from "@/scripts/lib/i18n.js"
 import { log } from "@/scripts/lib/log.js"
@@ -68,7 +68,9 @@ export interface ReceiverLiveContext {
 }
 
 export interface ReceiverPlayOptions {
+  confirmPlayback?: boolean
   liveContext?: ReceiverLiveContext
+  episode?: Parameters<typeof launchAndroidNativeVod>[0]["episode"]
 }
 
 export interface ReceiverEngine {
@@ -161,6 +163,7 @@ export function createEmbeddedReceiverEngine(
   // Guards a stale async handleError from clobbering a newer session.
   let playGeneration = 0
   let pendingResumeCleanup: (() => void) | null = null
+  let confirmStart: ((playing: boolean) => void) | undefined
 
   let titleHideTimer: ReturnType<typeof setTimeout> | null = null
   let errorHideTimer: ReturnType<typeof setTimeout> | null = null
@@ -274,6 +277,8 @@ export function createEmbeddedReceiverEngine(
   }
 
   async function handleError(context: FailureContext = "player"): Promise<void> {
+    if (tearingDown) return
+    if (confirmStart) { teardownInternal(false, {reportIdle:false}); return }
     // A flapping stream fires error after error; the first report speaks for them all.
     if (errorReported) return
     errorReported = true
@@ -370,6 +375,8 @@ export function createEmbeddedReceiverEngine(
   }
 
   function teardownInternal(notify: boolean, options?: { reportIdle?: boolean }): void {
+    confirmStart?.(false)
+    confirmStart = undefined
     tearingDown = true
     playGeneration++
     if (titleHideTimer) clearTimeout(titleHideTimer)
@@ -396,6 +403,8 @@ export function createEmbeddedReceiverEngine(
     if (mediaListenersWired) return
     mediaListenersWired = true
     handle.on("playing", () => {
+      confirmStart?.(true)
+      confirmStart = undefined
       showLoading(false)
       dom.pausedEl?.classList.add("hidden")
       clearLoadingWatchdog()
@@ -403,7 +412,7 @@ export function createEmbeddedReceiverEngine(
       report({ state: "playing" })
     })
     handle.on("pause", () => {
-      if (tearingDown) return
+      if (tearingDown || confirmStart) return
       clearLoadingWatchdog()
       dom.pausedEl?.classList.remove("hidden")
       report({ state: "paused" })
@@ -440,7 +449,7 @@ export function createEmbeddedReceiverEngine(
     if (mounted?.kind === "embedded") return mounted.handle
     if (!dom.videoEl) return null
     let backend = getPlayerBackend()
-    if (backend === "mpv" || backend === "vlc") backend = "artplayer"
+    if (backend === "mpv" || backend === "vlc") backend = DEFAULT_PLAYER_BACKEND
     const result = await mountPlayer(dom.videoEl, backend, { autoplay: true })
     if (result.kind !== "embedded") {
       log.warn("[xt:receiver] mountPlayer returned an external backend; receiver requires embedded playback")
@@ -452,7 +461,7 @@ export function createEmbeddedReceiverEngine(
   }
 
   return {
-    async play(descriptor: CastDescriptorV1): Promise<boolean> {
+    async play(descriptor: CastDescriptorV1, playOptions?: ReceiverPlayOptions): Promise<boolean> {
       const attemptGeneration = ++playGeneration
       tearingDown = false
       clearDeadVideoWatchdog()
@@ -477,8 +486,12 @@ export function createEmbeddedReceiverEngine(
       if (attemptGeneration !== playGeneration) return false
       activeHandle = handle
 
+      const started = playOptions?.confirmPlayback
+        ? new Promise<boolean>(resolve => { confirmStart = resolve }) : true
+
       handle.src({
         src: descriptor.src,
+        title: descriptor.title,
         type: descriptor.mime,
         drm: descriptor.drm ?? null,
         isLive: descriptor.isLive,
@@ -507,7 +520,7 @@ export function createEmbeddedReceiverEngine(
       })
 
       showPlayerView(descriptor.title)
-      return true
+      return started
     },
 
     control(action: ReceiverControlAction, seconds?: number): void {
@@ -658,7 +671,7 @@ export function createAndroidNativeReceiverEngine(callbacks: ReceiverEngineCallb
     errorReported = true
     const httpStatus = event.payload.httpStatus ?? null
     const mapped = mapNativeErrorCode(event.payload.code, httpStatus)
-    const { messageKey, verdict } = httpStatus
+    const { messageKey, verdict } = httpStatus || event.payload.playerRetained
       ? { messageKey: mapped, verdict: null }
       : await refineParseFailureKey(mapped, { src: activeSrc, userAgent: activeUserAgent })
     // A new play() during the probe owns the session; reporting this error would kill it.
@@ -668,7 +681,10 @@ export function createAndroidNativeReceiverEngine(callbacks: ReceiverEngineCallb
     const technical = `${event.payload.code || "?"}${statusPart}${event.payload.message ? `: ${event.payload.message}` : ""}${verdictPart}`
     const detail = `${t(messageKey)} (${technical})`.slice(0, 300)
     log.error("[xt:receiver] native playback failed:", detail)
-    report({ state: "error", error: detail, positionSeconds: 0 })
+    report({ state: "error", error: detail })
+    // The current native player owns its Retry/Return dialog. Do not turn a
+    // temporary stream failure into an Activity exit or discard its resume point.
+    if (event.payload.playerRetained) return
     finishAndEndSession()
     callbacks.onSessionEnded()
   }
@@ -677,6 +693,7 @@ export function createAndroidNativeReceiverEngine(callbacks: ReceiverEngineCallb
     if (!isCurrentEvent(sessionGeneration, event.payload.contentKey)) return
     switch (event.type) {
       case "xt:android-native-progress": {
+        errorReported = false
         const reportedDuration = durationSecondsFromMs(event.payload.durationMs)
         if (reportedDuration !== undefined) knownDurationSeconds = reportedDuration
         report({
@@ -686,6 +703,12 @@ export function createAndroidNativeReceiverEngine(callbacks: ReceiverEngineCallb
         })
         break
       }
+      case "xt:android-native-buffering":
+        errorReported = false
+        if (event.payload.code) log.warn("[xt:receiver] native recovery:", event.payload.code,
+          "HTTP", event.payload.httpStatus ?? 0, "attempt", event.payload.attempt ?? 0)
+        report({ state: "buffering", positionSeconds: Math.max(0, Math.floor((event.payload.positionMs || 0) / 1000)), durationSeconds: knownDurationSeconds })
+        break
       case "xt:android-native-play-state":
         // The only signal that can move a tick-less live cast off the one-shot "playing" from play().
         report({
@@ -764,6 +787,8 @@ export function createAndroidNativeReceiverEngine(callbacks: ReceiverEngineCallb
         : launchAndroidNativeVod({
             contentKey,
             url: descriptor.src,
+            episode: options?.episode,
+            durationMs: (normalizeReportedDuration(descriptor.durationSeconds) ?? 0) * 1000,
             ua,
             referer,
             title: descriptor.title,

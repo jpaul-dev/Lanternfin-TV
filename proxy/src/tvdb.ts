@@ -1,18 +1,16 @@
-// Upstream access; the bearer token lives in KV, the API key never leaves here.
+// Upstream access; the bearer token stays in memory, the API key never leaves here.
 import type { TvdbKind } from "@/scripts/lib/tvdb-contract"
 import type { TvdbRawEpisode, TvdbRawSeriesRecord } from "@/scripts/lib/tvdb-normalize"
 
 const API_BASE = "https://api4.thetvdb.com/v4"
-const TOKEN_KEY = "bearer-token"
+const tokens = new WeakMap<TvdbEnv, { token: string; expires: number }>()
 // Tokens are valid a month; refresh early so a slow request can't race expiry.
 const TOKEN_TTL_SECONDS = 25 * 24 * 60 * 60
 // Terms forbid concealing identity, so identify the project on every call.
-const USER_AGENT = "Extreme-InfiniTV-Proxy (+https://github.com/infinitel8p/Extreme-InfiniTV)"
+const USER_AGENT = "Lanternfin-TV (+https://github.com/jpaul-dev/Lanternfin-TV)"
 
 export interface TvdbEnv {
   TVDB_API_KEY: string
-  TVDB_TOKEN: KVNamespace
-  TVDB_CACHE?: R2Bucket
 }
 
 export class TvdbUpstreamError extends Error {
@@ -35,12 +33,13 @@ async function login(env: TvdbEnv): Promise<string> {
   const payload = (await response.json()) as { data?: { token?: string } }
   const token = payload.data?.token
   if (!token) throw new TvdbUpstreamError(502, "login returned no token")
-  await env.TVDB_TOKEN.put(TOKEN_KEY, token, { expirationTtl: TOKEN_TTL_SECONDS })
+  tokens.set(env, { token, expires: Date.now() + TOKEN_TTL_SECONDS * 1000 })
   return token
 }
 
 async function bearerToken(env: TvdbEnv): Promise<string> {
-  return (await env.TVDB_TOKEN.get(TOKEN_KEY)) ?? login(env)
+  const saved = tokens.get(env)
+  return saved && saved.expires > Date.now() ? saved.token : login(env)
 }
 
 /** Returns null on 404 so a missing record is a cacheable answer, not an error. */
@@ -50,8 +49,7 @@ async function getJson<T>(env: TvdbEnv, path: string, retryOn401 = true): Promis
   })
   if (response.status === 404) return null
   if (response.status === 401 && retryOn401) {
-    // KV is eventually consistent, so a delete-then-read can return the dead
-    // token; mint a new one directly instead.
+    // A revoked token needs one fresh login.
     const token = await login(env)
     const retry = await fetch(`${API_BASE}${path}`, {
       headers: { Authorization: `Bearer ${token}`, "User-Agent": USER_AGENT },

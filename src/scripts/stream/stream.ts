@@ -218,6 +218,7 @@ function parseM3U(text) {
     out.push({
       id: idSeq++,
       name: entry.name,
+      ...(entry.isAdult ? { isAdult:true } : {}),
       category,
       categories,
       logo: entry.logo,
@@ -519,6 +520,7 @@ let pendingFocusIdx = -1
 function mountVirtualList(items) {
   if (!spacer || !viewport || !listEl) return
   filtered = items || []
+  previewChannel(filtered.find(ch => !ch.unresolved))
   spacer.style.height = `${filtered.length * ROW_H}px`
 
   if (listEl.scrollTop > filtered.length * ROW_H) listEl.scrollTop = 0
@@ -527,15 +529,78 @@ function mountVirtualList(items) {
   renderVirtual()
 }
 
+// Reuse the playlist's XMLTV cache. Scrolling must never make one request per channel.
+const channelView = document.getElementById("channel-view")
+const channelBrowser = document.getElementById("channel-browser")
+const guideTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
+let preferGuide = true
+try { preferGuide = localStorage.getItem("lf_channel_view") !== "list" } catch { /* Storage is optional. */ }
+function syncChannelView() {
+  if (!channelView || !channelBrowser) return
+  const available = Boolean(activePlaylistId && getProgrammesSync(activePlaylistId)?.programmes?.size)
+  const mode = available && preferGuide ? "guide" : "list"
+  if (channelView.hidden === !available && channelBrowser.dataset.view === mode) return
+  channelView.hidden = !available
+  channelBrowser.dataset.view = mode
+  for (const button of channelView.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.view === mode))
+  }
+}
+channelView?.addEventListener("click", (event) => {
+  const button = event.target instanceof Element && event.target.closest("button")
+  if (!button) return
+  preferGuide = button.dataset.view === "guide"
+  try { localStorage.setItem("lf_channel_view", button.dataset.view) } catch { /* Keep this session’s selection. */ }
+  refreshNowSlots()
+})
+
+// An idle player doubles as a programme preview. Focus never starts playback.
+let featuredChannel
+function previewChannel(channel) {
+  const card = document.getElementById("guide-preview")
+  if (!card) return
+  featuredChannel = channel
+  const state = activePlaylistId ? getProgrammesSync(activePlaylistId) : null
+  const { current, next } = computeNowNext(state?.programmes, channel, activePlaylistId)
+  card.hidden = !channel || channel.unresolved || !current
+  if (card.hidden) {
+    card.onclick = null
+    return
+  }
+  card.querySelector("[data-station]").textContent = channel.name
+  card.querySelector("strong").textContent = current.title
+  card.querySelector("[data-hours]").textContent = formatTimeRange(current.start, current.stop)
+  card.querySelector("[data-following]").textContent = next ? t("detail.upNext") + " · " + next.title : ""
+  card.style.setProperty("--elapsed", current.progress * 100 + "%")
+  card.onclick = () => play(channel.id, channel.name)
+}
+
+function guideCell(programme, isCurrent) {
+  const cell = document.createElement("span")
+  cell.className = "guide-cell"
+  if (!programme) {
+    cell.textContent = "—"
+    return cell
+  }
+  const title = document.createElement("strong")
+  title.textContent = programme.title
+  const time = document.createElement("time")
+  time.dateTime = new Date(programme.start).toISOString()
+  time.textContent = guideTime.format(programme.start)
+  cell.append(title, time)
+  if (isCurrent) cell.style.setProperty("--elapsed", programme.progress * 100 + "%")
+  return cell
+}
+
 function paintNowSlot(slot, playBtn, ch) {
   if (!slot) return
   slot.replaceChildren()
   const state = activePlaylistId ? getProgrammesSync(activePlaylistId) : null
   if (!state) return
   const { current, next } = computeNowNext(state.programmes, ch, activePlaylistId)
-  if (!current && !next) return
-
-  if (current) {
+  if (channelBrowser?.dataset.view === "guide") {
+    slot.append(guideCell(current, true), guideCell(next, false))
+  } else if (current) {
     const line = document.createElement("div")
     line.className = "channel-now"
     line.textContent = current.title
@@ -568,6 +633,8 @@ function paintNowSlot(slot, playBtn, ch) {
 }
 
 function refreshNowSlots() {
+  syncChannelView()
+  previewChannel(featuredChannel)
   if (!viewport) return
   for (const row of viewport.querySelectorAll(".channel-row")) {
     const idx = Number(row.dataset.idx)
@@ -595,6 +662,7 @@ function buildHevcBadge() {
 }
 
 function renderVirtual() {
+  syncChannelView()
   if (!listEl || !viewport) return
   const scrollTop = listEl.scrollTop
   // Cap at viewport height: prevents runaway render if listEl ever loses its bounded layout.
@@ -634,6 +702,11 @@ function renderVirtual() {
       playBtn.setAttribute("aria-disabled", "true")
     }
     playBtn.onclick = () => play(ch.id, ch.name)
+    const preview = () => {
+      if (featuredChannel !== ch && document.getElementById("player")?.hasAttribute("hidden")) previewChannel(ch)
+    }
+    playBtn.addEventListener("focus", preview)
+    playBtn.addEventListener("pointerenter", event => { if (event.pointerType === "mouse") preview() })
 
     const logo = document.createElement("div")
     logo.className =
@@ -678,7 +751,7 @@ function renderVirtual() {
     playBtn.appendChild(logo)
 
     const wrap = document.createElement("div")
-    wrap.className = "min-w-0 flex-1"
+    wrap.className = "channel-identity min-w-0 flex-1"
     const nameRow = document.createElement("div")
     nameRow.className = "flex min-w-0 items-center gap-1.5"
     const nameEl = document.createElement("div")
@@ -687,7 +760,7 @@ function renderVirtual() {
     nameRow.appendChild(nameEl)
     if (shouldWarnHevc(ch.name)) nameRow.appendChild(buildHevcBadge())
     const meta = document.createElement("div")
-    meta.className = "truncate text-xs text-fg-3 tabular-nums"
+    meta.className = "channel-meta truncate text-xs text-fg-3 tabular-nums"
     meta.textContent = `${fmtChannelIdentity(ch.chno, ch.id)}${ch.category ? ` · ${ch.category}` : ""}`
     wrap.append(nameRow, meta)
     const nowSlot = document.createElement("div")
@@ -1454,6 +1527,7 @@ sortEl?.addEventListener("change", () => {
   applyFilter()
 })
 
+import { parseCategoriesToMap, mapXtreamLiveRows } from "@/scripts/lib/catalog-mappers.js"
 async function ensureCategoryMap() {
   if (categoryMap) return categoryMap
   const r = await xtreamApiFetch("get_live_categories")
@@ -1463,11 +1537,7 @@ async function ensureCategoryMap() {
     : Array.isArray(data?.categories)
     ? data.categories
     : []
-  categoryMap = new Map(
-    arr
-      .filter((c) => c && c.category_id != null)
-      .map((c) => [String(c.category_id), String(c.category_name || "").trim()])
-  )
+  categoryMap = parseCategoriesToMap(arr)
   return categoryMap
 }
 
@@ -1701,37 +1771,7 @@ async function loadChannels() {
         const arr = Array.isArray(parsed)
           ? parsed
           : parsed?.streams || parsed?.results || []
-        return (arr || [])
-          .map((ch) => {
-            const name = String(ch.name || "")
-            const ids =
-              (Array.isArray(ch.category_ids) &&
-                ch.category_ids.length &&
-                ch.category_ids) ||
-              (ch.category_id != null ? [ch.category_id] : [])
-            let category = String(ch.category_name || "").trim()
-            if (!category && ids.length && catMap?.size) {
-              for (const id of ids) {
-                const n = catMap.get(String(id))
-                if (n) {
-                  category = n
-                  break
-                }
-              }
-            }
-            return {
-              id: Number(ch.stream_id),
-              name,
-              category,
-              logo: ch.stream_icon || null,
-              tvgId: String(ch.epg_channel_id || "") || undefined,
-              chno: Number(ch.num) || undefined,
-              norm: normalize(name + " " + category),
-              tvArchive: Number(ch.tv_archive) || 0,
-              tvArchiveDuration: Number(ch.tv_archive_duration) || 0,
-            }
-          })
-          .filter((x) => x.id && x.name)
+        return mapXtreamLiveRows(arr, catMap)
       }
     )
     directUrlById = new Map()
@@ -2248,7 +2288,7 @@ async function mountEmbeddedPlayer(backend, opts) {
     if (!lastPlayContext?.started) return
     const mediaEl = vjs.getMediaElement?.() ?? getPlayerWrap()?.querySelector("video")
     // The browser fires pause right before ended - don't record that as a user pause.
-    if (mediaEl?.ended) return
+    if (mediaEl?.ended || mediaEl?.error || mediaEl?.readyState === 0) return
     pausedWasLive = !catchupSession
     pausedAtAbsUtcMs = catchupSession
       ? catchupSession.timelineStartUtcMs + (vjs.currentTime() || 0) * 1000
@@ -2329,6 +2369,7 @@ async function mountEmbeddedPlayer(backend, opts) {
           vjs.reset?.()
           vjs.src({
             src: ctx.src,
+            title: ctx.name,
             type: ctx.mime || "application/x-mpegURL",
             isLive: ctx.isLive ?? true,
             preferNativeHls: isNativeHlsFallbackChannel(ctx.streamId),
@@ -3032,6 +3073,7 @@ function performStallRetune(trigger) {
     vjs.reset?.()
     vjs.src({
       src: ctx.src,
+      title: ctx.name,
       type: ctx.mime || "application/x-mpegURL",
       isLive: ctx.isLive ?? true,
       preferNativeHls: isNativeHlsFallbackChannel(ctx.streamId),
@@ -3044,7 +3086,19 @@ function performStallRetune(trigger) {
 
 function armStallSentinel() {
   if (stallSentinel) clearTimeout(stallSentinel)
-  stallSentinel = setTimeout(() => performStallRetune("stall-sentinel"), STALL_AUTO_TUNE_MS)
+  const seq = playSeq
+  const media = vjs?.getMediaElement?.()
+  const at = media?.currentTime
+  stallSentinel = setTimeout(() => {
+    stallSentinel = null
+    if (seq !== playSeq || media !== vjs?.getMediaElement?.()) return
+    if (media && (media.paused && lastPlayContext?.started || Math.abs(media.currentTime - at) > 0.25)) {
+      if (!media.paused && media.readyState < 3) armStallSentinel()
+      else hideBufferingChip()
+      return
+    }
+    performStallRetune("stall-sentinel")
+  }, STALL_AUTO_TUNE_MS)
 }
 
 function clearStallSentinel() {
@@ -4229,6 +4283,7 @@ async function play(streamId, name, reason = "user") {
   try {
     player.src({
       src: mountSrc,
+      title: name,
       type: mountMime,
       drm: audioProxied ? null : channelDrm,
       preferNativeHls: isNativeHlsFallbackChannel(streamId),
@@ -4666,6 +4721,7 @@ async function playCatchup(channel, opts) {
   player.one?.("ended", catchupEndedHandler)
   player.src({
     src: resolution.src,
+    title: opts?.title || channel.name,
     type: mime,
     isLive: false,
     durationSeconds: timelineSpanSeconds,

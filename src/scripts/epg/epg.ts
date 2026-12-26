@@ -46,7 +46,11 @@ const CAT_RECENTS = "__recents__"
 const PX_PER_HOUR = 200
 const HOURS_VISIBLE = 6
 const ROW_HEIGHT = Math.max(44, Math.round(64 * getDensityFactor()))
-const CHANNEL_COL_WIDTH = 240
+// Keep the sticky channel name under 40% of a narrow screen so the time grid stays usable.
+function channelColumnWidth() {
+  return Math.min(240, Math.max(112, Math.floor(window.innerWidth * .36)))
+}
+let channelWidth = channelColumnWidth()
 const MAX_CHANNELS = 150
 const DAY_MS = 24 * 60 * 60 * 1000
 const CATCHUP_LOOKBACK_DAYS = 7
@@ -118,7 +122,7 @@ function renderEpgSkeletonInto(target, label) {
   const HOURS = 6
   const HEADER_H = 40
   const ROW_H = Math.max(44, Math.round(64 * getDensityFactor()))
-  const CHANNEL_W = 240
+  const CHANNEL_W = channelWidth
   const HOUR_W = 200
   // Calculate rows needed to fill the viewport. Falls back to a generous
   // default for hidden/zero-height containers (initial paint, TV).
@@ -360,7 +364,7 @@ function renderChannelRow(channel, programmesForRow) {
   const info = document.createElement("div")
   info.className =
     "shrink-0 sticky left-0 z-10 bg-bg flex items-center gap-2 px-3 border-r border-line"
-  info.style.width = `${CHANNEL_COL_WIDTH}px`
+  info.style.width = `${channelWidth}px`
 
   const logo = document.createElement("div")
   logo.className =
@@ -523,7 +527,7 @@ function renderNowLine() {
   line.dataset.nowLine = ""
   line.className =
     "epg-now-line absolute top-0 bottom-0 w-px bg-accent pointer-events-none z-20"
-  line.style.left = `${CHANNEL_COL_WIDTH + x}px`
+  line.style.left = `${channelWidth + x}px`
   bodyEl.appendChild(line)
 }
 
@@ -731,11 +735,12 @@ function render() {
   hideStatus()
 
   // Width of the grid content (channel col + visible time)
-  const totalWidth = CHANNEL_COL_WIDTH + HOURS_VISIBLE * PX_PER_HOUR
+  const totalWidth = channelWidth + HOURS_VISIBLE * PX_PER_HOUR
   // Apply width to the inner sliding rail in case CSS hasn't.
   bodyEl.style.minWidth = `${totalWidth}px`
   headerInner.parentElement.style.minWidth = `${totalWidth}px`
 
+  headerInner.previousElementSibling.style.width = channelWidth + "px"
   renderTimeHeader()
 
   // Reset windowed render state
@@ -806,25 +811,14 @@ function pickChannels(cachedChannels) {
   return sortChannelsForView(withEpg, sortMode).slice(0, MAX_CHANNELS)
 }
 
+import { parseCategoriesToMap, mapXtreamLiveRows } from "@/scripts/lib/catalog-mappers.js"
+import { visibleList } from "@/scripts/lib/library-visibility.js"
 async function fetchXtreamChannels() {
   // Categories first so we can resolve `category_id → name` for streams.
   const catRes = await xtreamApiFetch("get_live_categories")
   if (!catRes.ok) throw new Error(`HTTP ${catRes.status}`)
   const catData = await catRes.json().catch(() => [])
-  const catArr = Array.isArray(catData)
-    ? catData
-    : Array.isArray(catData?.categories)
-    ? catData.categories
-    : []
-  const catMap = new Map(
-    catArr
-      .filter((c) => c && c.category_id != null)
-      .map((c) => [
-        String(c.category_id),
-        String(c.category_name || "").trim(),
-      ])
-  )
-
+  const catMap = parseCategoriesToMap(catData)
   const r = await xtreamApiFetch("get_live_streams")
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   const data = await r.json().catch(() => [])
@@ -833,35 +827,7 @@ async function fetchXtreamChannels() {
     : Array.isArray(data?.streams)
     ? data.streams
     : []
-  return arr
-    .map((ch) => {
-      const ids =
-        (Array.isArray(ch.category_ids) &&
-          ch.category_ids.length &&
-          ch.category_ids) ||
-        (ch.category_id != null ? [ch.category_id] : [])
-      let category = String(ch.category_name || "").trim()
-      if (!category && ids.length && catMap.size) {
-        for (const id of ids) {
-          const n = catMap.get(String(id))
-          if (n) {
-            category = n
-            break
-          }
-        }
-      }
-      return {
-        id: Number(ch.stream_id),
-        name: String(ch.name || ""),
-        category,
-        logo: ch.stream_icon || null,
-        tvgId: String(ch.epg_channel_id || "") || undefined,
-        chno: Number(ch.num) || undefined,
-        tvArchive: Number(ch.tv_archive) || 0,
-        tvArchiveDuration: Number(ch.tv_archive_duration) || 0,
-      }
-    })
-    .filter((x) => x.id && x.name)
+  return visibleList(activePlaylistId, "live", mapXtreamLiveRows(arr, catMap))
 }
 
 // ----------------------------
@@ -1004,7 +970,19 @@ async function init() {
   }
 
   render()
+  if (gridEl && gridEl.clientWidth < 600) gridEl.scrollLeft = nowScrollOffset()
 }
+
+function nowScrollOffset() {
+  // The sticky label covers part of the scroller. Only centre in the exposed time range.
+  return Math.max(0, timeToX(Date.now()) - Math.max(0, gridEl.clientWidth - channelWidth) / 3)
+}
+window.addEventListener("resize", () => {
+  const width = channelColumnWidth()
+  if (width === channelWidth) return
+  channelWidth = width
+  if (!gridEl?.classList.contains("hidden") && programmes.size && channels.length) render()
+})
 
 refreshBtn?.addEventListener("click", () => {
   if (activePlaylistId) invalidateEpgPlaylist(activePlaylistId)
@@ -1018,11 +996,7 @@ nowBtn?.addEventListener("click", () => {
   updateDayLabel()
   if (programmes.size && channels.length) render()
   // Centre the now-line about a third in from the left of the visible width.
-  const visible = gridEl.clientWidth || 0
-  const target = Math.max(
-    0,
-    CHANNEL_COL_WIDTH + timeToX(Date.now()) - Math.max(120, visible / 3)
-  )
+  const target = nowScrollOffset()
   try {
     gridEl.scrollTo({ left: target, behavior: "smooth" })
   } catch {

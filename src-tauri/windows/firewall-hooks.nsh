@@ -24,13 +24,13 @@
 ; src-tauri/src/firewall.rs.
 
 !macro NSIS_HOOK_PREUNINSTALL
-  nsExec::ExecToStack 'netsh advfirewall firewall delete rule name="Extreme InfiniTV Receiver"'
+  nsExec::ExecToStack 'netsh advfirewall firewall delete rule name="Lanternfin TV Receiver"'
   Pop $0
   Pop $1
-  nsExec::ExecToStack 'netsh advfirewall firewall delete rule name="Extreme InfiniTV Receiver (TCP)"'
+  nsExec::ExecToStack 'netsh advfirewall firewall delete rule name="Lanternfin TV Receiver (TCP)"'
   Pop $0
   Pop $1
-  nsExec::ExecToStack 'netsh advfirewall firewall delete rule name="Extreme InfiniTV Receiver (UDP)"'
+  nsExec::ExecToStack 'netsh advfirewall firewall delete rule name="Lanternfin TV Receiver (UDP)"'
   Pop $0
   Pop $1
 !macroend

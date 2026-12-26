@@ -7,20 +7,36 @@
         android:id="@id/exo_controls_background"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/xt_overlay_scrim" />
+        android:background="@drawable/bg_video_scrim" />
 
-    <TextView
-        android:id="@+id/tv_controller_title"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:layout_margin="24dp"
-        android:maxWidth="480dp"
-        android:singleLine="true"
-        android:ellipsize="end"
-        android:textColor="@color/xt_row_text"
-        android:textSize="18sp"
-        android:textStyle="bold" />
+        android:layout_gravity="top"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="28dp"
+        android:paddingEnd="28dp"
+        android:paddingTop="20dp">
+
+        <TextView
+            android:id="@+id/tv_controller_title"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="16dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/xt_row_text"
+            android:textSize="20sp"
+            android:fontFamily="sans-serif-medium" />
+
+        <TextClock
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#E6EFF4FF"
+            android:textSize="16sp" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -35,8 +51,8 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
+            android:paddingStart="28dp"
+            android:paddingEnd="28dp"
             android:paddingBottom="4dp">
 
             <ImageButton
@@ -91,8 +107,8 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp">
+            android:paddingStart="28dp"
+            android:paddingEnd="28dp">
 
             <TextView
                 android:id="@id/exo_position"
@@ -104,7 +120,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:background="@drawable/bg_video_control_focus"
-                app:bar_height="2dp"
+                app:bar_height="4dp"
                 app:touch_target_height="48dp"
                 app:scrubber_enabled_size="10dp"
                 app:scrubber_dragged_size="14dp"

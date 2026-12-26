@@ -44,6 +44,9 @@
       raw.duration > 0
         ? Math.max(0, Math.min(100, (raw.position / raw.duration) * 100))
         : 0
+    const remaining = raw.duration > raw.position
+      ? Math.ceil((raw.duration - raw.position) / 60) + " " + t("downloads.throughput.min")
+      : ""
     if (raw.kind === "vod") {
       const movie = vodById.get(Number(raw.id))
       return {
@@ -51,7 +54,7 @@
         id: raw.id,
         name: raw.name || movie?.name || `Movie ${raw.id}`,
         logo: raw.logo || movie?.logo || null,
-        subtitle: "Movie",
+        subtitle: [t("nav.movies"), remaining].filter(Boolean).join(" · "),
         href: `/movies/detail?id=${encodeURIComponent(raw.id)}&autoplay=1`,
         percent,
         hasProgress: true,
@@ -60,14 +63,13 @@
     const seasonLabel = raw.season != null ? `S${raw.season}` : ""
     const episodeLabel = raw.episodeNum != null ? `E${raw.episodeNum}` : ""
     const tag = seasonLabel + episodeLabel || "Episode"
-    const seriesPart = raw.seriesName ? `${raw.seriesName} · ${tag}` : tag
     const seriesIdParam = raw.seriesId != null ? encodeURIComponent(raw.seriesId) : ""
     return {
       kind: raw.kind,
       id: raw.id,
       name: raw.episodeTitle || raw.seriesName || `Episode ${raw.id}`,
       logo: raw.seriesLogo || null,
-      subtitle: seriesPart,
+      subtitle: [tag, remaining, raw.seriesName].filter(Boolean).join(" · "),
       href: seriesIdParam
         ? `/series/detail?id=${seriesIdParam}&autoplay=1&episode=${encodeURIComponent(raw.id)}`
         : "#",
@@ -87,7 +89,7 @@
       id: String(recent.id),
       name: recent.name || channel?.name || `Channel ${recent.id}`,
       logo: recent.logo || channel?.logo || null,
-      subtitle: "Live TV",
+      subtitle: t("nav.livetv"),
       href: `/livetv?channel=${encodeURIComponent(recent.id)}`,
       percent: 0,
       hasProgress: false,
@@ -99,12 +101,18 @@
 
   function buildEntries(playlistId) {
     const vodList = getCached(playlistId, "vod")?.data || []
-    const vodById = new Map(vodList.map((movie) => [Number(movie.id), movie]))
+    const watching = getContinueWatching(playlistId, STRIP_LIMIT)
+    const wanted = new Set(watching.map(row => Number(row.id)))
+    const vodById = new Map()
+    for (const movie of vodList) {
+      if (!wanted.size) break
+      if (wanted.delete(Number(movie.id))) vodById.set(Number(movie.id),movie)
+    }
     const liveList = readCachedLiveChannels(playlistId)
     const liveById = new Map(liveList.map((channel) => [Number(channel.id), channel]))
     const liveCacheAvailable = hasCachedLiveChannels(playlistId)
 
-    const progress = getContinueWatching(playlistId, STRIP_LIMIT).map((row) => ({
+    const progress = watching.map((row) => ({
       ts: row.updatedAt || 0,
       built: buildProgressEntry(row, vodById),
     }))
@@ -133,6 +141,7 @@
     // Paint from what's cached in memory first, upgrade after hydration.
     entries = buildEntries(active._id)
     void Promise.allSettled([
+      hydrateCache(active._id, "series"),
       hydrateCache(active._id, "vod"),
       hydrateCache(active._id, "live"),
       hydrateCache(active._id, "m3u"),

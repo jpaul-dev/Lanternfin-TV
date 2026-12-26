@@ -114,8 +114,8 @@ import { listTvDevices, saveTvDevice } from "@/scripts/lib/tv-cast.js"
 import { log } from "@/scripts/lib/log.js"
 
 const FORMAT_VERSION = 1
-const FORMAT_NAME = "extreme-infinitv-backup"
-const LEGACY_FORMAT_NAMES = ["xtream-infinitv-backup"]
+const FORMAT_NAME = "lanternfin-backup"
+const LEGACY_FORMAT_NAMES = ["extreme-infinitv-backup", "xtream-infinitv-backup"]
 
 // Theme, font scale, channel column width and sidebar-collapsed are written
 // directly by Layout.astro / Settings / Sidebar.astro - no app-settings.js
@@ -614,12 +614,12 @@ export async function importAll(blob) {
 }
 
 /**
- * Suggested filename for downloads, e.g. extreme-infinitv-backup-2026-04-30.json.
+ * Suggested filename for downloads, e.g. lanternfin-backup-2026-04-30.json.
  */
 export function suggestedFilename() {
   const d = new Date()
   const pad = (n) => String(n).padStart(2, "0")
-  return `extreme-infinitv-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`
+  return `lanternfin-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`
 }
 
 export const BACKUP_FORMAT_NAME = FORMAT_NAME

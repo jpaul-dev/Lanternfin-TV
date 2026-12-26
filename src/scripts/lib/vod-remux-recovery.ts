@@ -185,7 +185,7 @@ export function attachVodStallWatchdog(
       log.info(`${options.logTag} embedded player stalled - re-attaching src to recover`, {
         attempt: attemptNumber,
       })
-      const resumeAt = videoEl.currentTime || 0
+      const resumeAt = options.player.currentTime?.() ?? videoEl.currentTime ?? 0
       options.mountEmbeddedSrc()
       options.player.one?.("loadedmetadata", () => {
         try { options.player.currentTime?.(resumeAt) } catch {}

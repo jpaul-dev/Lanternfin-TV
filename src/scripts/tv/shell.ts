@@ -31,6 +31,20 @@ function syncNavActiveState(): void {
 }
 
 function mountNavSync(): void {
+  const updateClock = () => {
+    const clock = document.getElementById("tv-clock")
+    if (clock && !document.hidden) {
+      const now = new Date()
+      clock.textContent = now.toLocaleTimeString(document.documentElement.lang || undefined, {
+        hour: "numeric", minute: "2-digit",
+      })
+      clock.setAttribute("datetime", now.toISOString())
+    }
+  }
+  updateClock()
+  window.setInterval(updateClock, 15000)
+  document.addEventListener("visibilitychange", updateClock)
+  document.addEventListener(LOCALE_EVENT, updateClock)
   syncNavActiveState()
   document.addEventListener("astro:page-load", syncNavActiveState)
   document.addEventListener(LOCALE_EVENT, syncNavActiveState)
@@ -115,30 +129,10 @@ function mountNavPlaylistDialog(): void {
 function isNavigableElement(elem: Element): boolean {
   const fullscreenEl = document.fullscreenElement
   if (fullscreenEl && !fullscreenEl.contains(elem)) return false
-  if (elem.closest("[inert]")) return false
-  const rect = elem.getBoundingClientRect()
-  if (rect.right <= 0 || rect.bottom <= 0) return false
+  // A control above the viewport can be the next Up target in a scrolled menu.
+  if (elem.closest("[inert], [hidden]") || elem.matches(":disabled") || !elem.getClientRects().length) return false
   if (getComputedStyle(elem).visibility !== "visible") return false
   return true
-}
-
-const VERTICAL_KEYS: Record<string, true> = { ArrowUp: true, ArrowDown: true, PageUp: true, PageDown: true }
-let verticalMovePending = false
-
-function mountNavDirectionGuard(): void {
-  document.addEventListener(
-    "keydown",
-    (event) => {
-      verticalMovePending = !!VERTICAL_KEYS[event.key]
-    },
-    true
-  )
-}
-
-// Up/Down must never jump sideways into the nav; only Left may enter it.
-function isNavigableNavItem(elem: Element): boolean {
-  if (verticalMovePending && !document.activeElement?.closest("#tv-nav")) return false
-  return isNavigableElement(elem)
 }
 
 let lastMainFocused: HTMLElement | null = null
@@ -155,7 +149,7 @@ function mountNavReturnMemory(): void {
 
   document.addEventListener("sn:willmove", (event) => {
     const detail = (event as CustomEvent).detail
-    if (!detail || detail.direction !== "right" || detail.sectionId !== NAV_SECTION_ID) return
+    if (!detail || detail.direction !== "down" || detail.sectionId !== NAV_SECTION_ID) return
     const target = lastMainFocused
     if (!target || !target.isConnected || (target.offsetWidth <= 0 && target.offsetHeight <= 0)) return
     event.preventDefault()
@@ -167,22 +161,23 @@ function initSpatialNavForMain(): void {
   const spatialNav = window.SpatialNavigation
   if (!spatialNav) return
   spatialNav.init()
-  // The rail sits at the inline-start edge in both directions, so BACK/FORWARD swap under RTL.
+  // Keep inline-start as a shortcut to the header at the edge of a row.
   const isRtl = document.documentElement.dir === "rtl"
   // Registered before "main": the polyfill assigns an element to the first matching section.
   spatialNav.add({
     id: NAV_SECTION_ID,
     selector: "#tv-nav [data-tv-nav-item]",
     restrict: "self-only",
-    enterTo: "last-focused",
-    leaveFor: isRtl ? { left: "@main", right: "", up: "", down: "" } : { right: "@main", left: "", up: "", down: "" },
-    navigableFilter: isNavigableNavItem,
+    enterTo: "default-element",
+    defaultElement: '#tv-nav [data-tv-nav-active="true"]',
+    leaveFor: { left: "", right: "", up: "", down: "@main" },
+    navigableFilter: isNavigableElement,
   })
   // Registered through focus.ts so every later view section stays ahead of it.
   registerMainFocusSection({
     selector:
       "a, button, summary, input, textarea, [contenteditable='true'], select, [tabindex]:not([tabindex='-1'])",
-    leaveFor: isRtl ? { right: `@${NAV_SECTION_ID}`, up: "", down: "" } : { left: `@${NAV_SECTION_ID}`, up: "", down: "" },
+    leaveFor: { [isRtl ? "right" : "left"]: "@" + NAV_SECTION_ID, up: "@" + NAV_SECTION_ID, down: "" },
     navigableFilter: (elem: Element) => {
       if (elem.closest("#tv-nav")) return false
       return isNavigableElement(elem)
@@ -396,6 +391,9 @@ function mountFocusMemory(): void {
 }
 
 export function bootTvShell(): void {
+  // TvLayout has its own bootstrap; the classic Layout script never runs here.
+  void import("@/scripts/lib/phone-companion").then(({ restorePhoneCompanion }) => restorePhoneCompanion())
+    .catch(() => console.warn("[companion] Could not restart the local phone companion"))
   void initI18n()
   mountBackHandler()
   mountTvInputGuard()
@@ -403,7 +401,6 @@ export function bootTvShell(): void {
   initUiSounds()
   initHaptics()
   initPlaylistAccent()
-  mountNavDirectionGuard()
   mountNavReturnMemory()
   initSpatialNavForMain()
   mountTvFocusGlide()

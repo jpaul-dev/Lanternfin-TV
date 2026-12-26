@@ -1,121 +1,36 @@
 ---
 import Layout from "@/layouts/Layout.astro"
+
+const repository = "https://github.com/jpaul-dev/Lanternfin-TV/blob/ports/webos-tizen"
+const guides = [
+  { title: "Lanternfin Home setup and pairing", file: "home-server/README.md" },
+  { title: "LG and Samsung setup wizard", file: "docs/TV_SETUP.md" },
+  { title: "iPhone and iPad setup", file: "apple/README.md" },
+]
 ---
 
-<Layout pageTitle="Documentation" showVersion={false}>
-  <main class="flex flex-1 min-h-0 flex-col">
-    <noscript>
-      <p class="m-4 text-sm text-fg-2">
-        Documentation requires JavaScript and a network connection. Open it directly at
-        <a class="underline" href="https://infinitel8p.github.io/Extreme-InfiniTV/" target="_blank" rel="noopener">infinitel8p.github.io/Extreme-InfiniTV</a>.
-      </p>
-    </noscript>
-    <div id="xt-docs-skeleton" class="xt-docs-skeleton grid flex-1 place-items-center text-fg-3 text-sm">
-      <span data-i18n="docs.loading">Loading documentation…</span>
-    </div>
-    <iframe
-      id="xt-docs-frame"
-      title="Lanternfin TV documentation"
-      data-i18n-attr="title:docs.frameTitle"
-      class="hidden flex-1 w-full border-0 bg-bg"
-      referrerpolicy="no-referrer"
-      sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-    ></iframe>
+<Layout pageTitle="Lanternfin TV help" showVersion={false}>
+  <main class="flex-1 min-h-0 overflow-y-auto p-6 md:p-10">
+    <article class="mx-auto max-w-3xl space-y-8 text-fg-2">
+      <h1 class="text-3xl font-semibold text-fg">Lanternfin TV help</h1>
+      <section id="getting-started" class="space-y-2">
+        <h2 class="text-xl font-semibold text-fg">Add a playlist</h2>
+        <p>Choose an Xtream account to enter your provider’s server address, username and password. For an M3U playlist, use the playlist address your provider gave you. Open your library to browse live channels, movies and series.</p>
+      </section>
+      <section class="space-y-2">
+        <h2 class="text-xl font-semibold text-fg">Connect a TV to your Home</h2>
+        <p>Choose Sign in with Home on your TV, then scan the QR code with your phone camera. In your signed-in Home browser, choose Yes to connect the TV or No to decline. If you use the Lanternfin phone app, tap Open in Lanternfin. Each request expires after five minutes.</p>
+      </section>
+      <section class="space-y-2">
+        <h2 class="text-xl font-semibold text-fg">Playback and profiles</h2>
+        <p>Use the player’s audio and subtitle menus to choose from the tracks available for a title. If a track is silent, open Audio diagnostics to check the file codec and the tracks your device can play. When using Home, choose your profile before playback to keep your watch history separate.</p>
+      </section>
+      <section class="space-y-3">
+        <h2 class="text-xl font-semibold text-fg">Full setup guides</h2>
+        <ul class="space-y-2">
+          {guides.map(({ title, file }) => <li><a class="text-accent underline" href={`${repository}/${file}`} target="_blank" rel="noopener noreferrer">{title}</a></li>)}
+        </ul>
+      </section>
+    </article>
   </main>
-
-  <script is:inline>
-    (() => {
-      const DOCS_BASE = "https://infinitel8p.github.io/Extreme-InfiniTV"
-      const DOCS_ORIGIN = "https://infinitel8p.github.io"
-      const iframe = document.getElementById("xt-docs-frame")
-      const skeleton = document.getElementById("xt-docs-skeleton")
-      if (!(iframe instanceof HTMLIFrameElement)) return
-
-      const preconnect = document.createElement("link")
-      preconnect.rel = "preconnect"
-      preconnect.href = DOCS_ORIGIN
-      preconnect.crossOrigin = ""
-      document.head.appendChild(preconnect)
-
-      const sanitizePath = (raw) => {
-        if (!raw) return ""
-        const cleaned = raw.replace(/[^a-zA-Z0-9/_-]/g, "")
-        const noLead = cleaned.replace(/^\/+/, "")
-        return noLead.endsWith("/") || noLead === "" ? noLead : noLead + "/"
-      }
-
-      const resolveTheme = () => {
-        const stored = localStorage.getItem("xt_theme") || "system"
-        if (stored === "light" || stored === "dark") return stored
-        return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
-      }
-
-      const ACCENT_PRESETS = ["fuchsia", "rose", "ember", "emerald", "cyan", "blue", "violet"]
-      const resolveAccent = () => {
-        const stored = localStorage.getItem("xt_accent") || "fuchsia"
-        return ACCENT_PRESETS.includes(stored) ? stored : "fuchsia"
-      }
-
-      const buildSrc = () => {
-        const params = new URLSearchParams(window.location.search)
-        const path = sanitizePath(params.get("p") || "")
-        const url = new URL(`${DOCS_BASE}/${path}`)
-        url.searchParams.set("embed", "1")
-        url.searchParams.set("theme", resolveTheme())
-        const accent = resolveAccent()
-        if (accent !== "fuchsia") url.searchParams.set("accent", accent)
-        return url.toString()
-      }
-
-      iframe.addEventListener("load", () => {
-        if (skeleton) skeleton.classList.add("hidden")
-        iframe.classList.remove("hidden")
-      })
-
-      iframe.src = buildSrc()
-
-      const pushTheme = () => {
-        try {
-          iframe.contentWindow?.postMessage(
-            { type: "xt-docs:theme", theme: resolveTheme() },
-            DOCS_ORIGIN
-          )
-        } catch {}
-      }
-      const pushAccent = () => {
-        try {
-          iframe.contentWindow?.postMessage(
-            { type: "xt-docs:accent", accent: resolveAccent() },
-            DOCS_ORIGIN
-          )
-        } catch {}
-      }
-      window.addEventListener("storage", (event) => {
-        if (event.key === "xt_theme") pushTheme()
-        if (event.key === "xt_accent") pushAccent()
-      })
-      const systemMql = window.matchMedia("(prefers-color-scheme: dark)")
-      systemMql.addEventListener?.("change", pushTheme)
-    })()
-  </script>
 </Layout>
-
-<style>
-  #xt-docs-frame {
-    color-scheme: light dark;
-  }
-  .xt-docs-skeleton {
-    animation: xt-docs-skeleton-pulse 1.6s ease-in-out infinite;
-  }
-  @keyframes xt-docs-skeleton-pulse {
-    0%, 100% { opacity: 0.55; }
-    50%      { opacity: 0.9; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .xt-docs-skeleton { animation: none; opacity: 0.7; }
-  }
-  :root[data-perf-mode="on"] .xt-docs-skeleton {
-    animation: none;
-    opacity: 0.7;
-  }
-</style>

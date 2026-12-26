@@ -1,3 +1,4 @@
+import { rememberProviderDetails } from "@/scripts/lib/home-catalog"
 // @ts-nocheck - migrated to TS shell; strict typing pending follow-up
 // Movie detail page (route: /movies/detail?id=<vod_id>)
 import { log } from "@/scripts/lib/log.js"
@@ -10,7 +11,8 @@ import {
 import { xtreamApiFetch, resolveStreamUrl } from "@/scripts/lib/xtream-api.js"
 import { isCastRoutingActive, routePlayToCast } from "@/scripts/lib/tv-cast.js"
 import { isCastableSrc, buildVodCastDescriptor } from "@/scripts/lib/tv-cast-descriptor.js"
-import { getCached, setCached } from "@/scripts/lib/cache.js"
+import { hostedLibrary } from "@/scripts/lib/library-visibility.js"
+import { hydrate as hydrateCatalog, visibleTitle, getCached, setCached } from "@/scripts/lib/cache.js"
 import { ensureVod } from "@/scripts/lib/catalog.js"
 import {
   ensureLoaded as ensurePrefsLoaded,
@@ -973,7 +975,7 @@ async function startPlayback(options = {}) {
       title: movie.name,
       posterUrl: movie.logo || "",
       startMs: Math.max(0, resumePos) * 1000,
-      progressExtras: { title: movie.name, logo: movie.logo || null },
+      progressExtras: { name: movie.name, logo: movie.logo || null },
     })
     if (launched) return
   }
@@ -1054,6 +1056,7 @@ async function startPlayback(options = {}) {
       setProgress(activePlaylistId, "vod", movie.id, pos, dur, {
         name: movie.name,
         logo: movie.logo || null,
+        extension: detailSrc.split(/[?#]/)[0].match(/\.([a-zA-Z0-9]{1,8})$/)?.[1] || "mp4",
       })
     },
     recordPlaybackEndedSession: () => getMovieInsights().endSession("ended"),
@@ -1470,6 +1473,18 @@ async function boot() {
   creds = await loadCreds()
 
   // Hydrate the basics from the cached VOD list (poster, title, etc.).
+  // A saved detail URL must pass the same visibility check as the grid,
+  // even before a cold catalog finishes loading.
+  if (hostedLibrary()) {
+    await hydrateCatalog(active._id, "vod")
+    if (!getCached(active._id, "vod")) {
+      try { await ensureVod(creds, active._id) } catch { /* No verified catalog. */ }
+    }
+    if (!visibleTitle(active._id, "vod", movieId)) {
+      location.replace("/movies")
+      return
+    }
+  }
   const list = getCached(active._id, "vod")
   const catalogMovie = list?.data?.find((entry) => Number(entry.id) === movieId) || null
 
@@ -1564,6 +1579,7 @@ async function boot() {
       if (!r.ok) throw new Error(await r.text())
       const data = await r.json()
       setCached(active._id, `vod_info_${movieId}`, data, VOD_INFO_TTL_MS)
+      rememberProviderDetails(active, "vod", movieId, data)
       if (enrichRequestIdForThisBoot === enrichRequestId) {
         applyVodInfo(data)
         // applyVodInfo resets the provider-derived fields the merge already backfilled; reassert it.

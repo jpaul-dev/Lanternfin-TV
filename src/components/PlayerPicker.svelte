@@ -52,8 +52,8 @@
   let titleLabel = $state(label("title", "Playback"))
   let videojsLabel = $state(label("backend.videojs", "Video.js"))
   let videojsHelper = $state(label("backend.videojsHelper", "Mature HTML5 player with broad codec support."))
-  let artplayerLabel = $state(label("backend.artplayer", "ArtPlayer (default)"))
-  let shakaLabel = $state(label("backend.shaka", "Shaka Player"))
+  let artplayerLabel = $state(label("backend.artplayer", "ArtPlayer"))
+  let shakaLabel = $state(label("backend.shaka", "Shaka Player (default)"))
   let shakaHelper = $state(label("backend.shakaHelper", "Google's streaming player with strong DASH and DRM support."))
   let mpvLabel = $state(label("backend.mpv", "MPV (external)"))
   let vlcLabel = $state(label("backend.vlc", "VLC (external)"))
@@ -118,8 +118,8 @@
     titleLabel = label("title", "Playback")
     videojsLabel = label("backend.videojs", "Video.js")
     videojsHelper = label("backend.videojsHelper", "Mature HTML5 player with broad codec support.")
-    artplayerLabel = label("backend.artplayer", "ArtPlayer (default)")
-    shakaLabel = label("backend.shaka", "Shaka Player")
+    artplayerLabel = label("backend.artplayer", "ArtPlayer")
+    shakaLabel = label("backend.shaka", "Shaka Player (default)")
     shakaHelper = label("backend.shakaHelper", "Google's streaming player with strong DASH and DRM support.")
     mpvLabel = label("backend.mpv", "MPV (external)")
     vlcLabel = label("backend.vlc", "VLC (external)")
@@ -277,6 +277,26 @@
       <input
         type="radio"
         name="player-backend"
+        value="shaka"
+        checked={backend === "shaka"}
+        onchange={onBackendChange}
+        aria-labelledby="playback-shaka-title"
+        aria-describedby="playback-shaka-helper"
+        class="mt-0.5"
+      />
+      <span class="flex flex-col gap-0.5 min-w-0 flex-1">
+        <span id="playback-shaka-title" class="player-row__title">{shakaLabel}</span>
+        <span id="playback-shaka-helper" class="text-xs text-fg-3">{shakaHelper}</span>
+      </span>
+      {#if backend === "shaka"}
+        <span class="active-pill" aria-hidden="true">{activeLabel}</span>
+      {/if}
+    </label>
+
+    <label class="player-row">
+      <input
+        type="radio"
+        name="player-backend"
         value="artplayer"
         checked={backend === "artplayer"}
         onchange={onBackendChange}
@@ -309,26 +329,6 @@
         <span id="playback-videojs-helper" class="text-xs text-fg-3">{videojsHelper}</span>
       </span>
       {#if backend === "videojs"}
-        <span class="active-pill" aria-hidden="true">{activeLabel}</span>
-      {/if}
-    </label>
-
-    <label class="player-row">
-      <input
-        type="radio"
-        name="player-backend"
-        value="shaka"
-        checked={backend === "shaka"}
-        onchange={onBackendChange}
-        aria-labelledby="playback-shaka-title"
-        aria-describedby="playback-shaka-helper"
-        class="mt-0.5"
-      />
-      <span class="flex flex-col gap-0.5 min-w-0 flex-1">
-        <span id="playback-shaka-title" class="player-row__title">{shakaLabel}</span>
-        <span id="playback-shaka-helper" class="text-xs text-fg-3">{shakaHelper}</span>
-      </span>
-      {#if backend === "shaka"}
         <span class="active-pill" aria-hidden="true">{activeLabel}</span>
       {/if}
     </label>

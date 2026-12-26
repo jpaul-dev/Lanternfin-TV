@@ -4,6 +4,7 @@
 
 import {
   ACCENT_PRESETS,
+  DEFAULT_ACCENT,
   ACCENT_EVENT,
   getAccent,
   resolveAccentForDisplay,
@@ -37,7 +38,7 @@ export async function applyEffectiveAccent(): Promise<void> {
       : ""
   const effectiveAccent = overrideAccent || resolveAccentForDisplay(getAccent())
   if (typeof document !== "undefined") {
-    if (effectiveAccent === "fuchsia") document.documentElement.removeAttribute("data-accent")
+    if (effectiveAccent === DEFAULT_ACCENT) document.documentElement.removeAttribute("data-accent")
     else document.documentElement.setAttribute("data-accent", effectiveAccent)
   }
   writeActiveAccentCache(overrideAccent)
