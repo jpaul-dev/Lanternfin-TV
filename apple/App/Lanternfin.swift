@@ -26,7 +26,9 @@ private struct Shell: View {
     @State private var task: Task<Void, Never>?
     @State private var loadID = UUID()
     @State private var forgetHome = false
-    private let ink = Color(red: 0.055, green: 0.10, blue: 0.14)
+    private let ink = Color(red: 16/255, green: 21/255, blue: 39/255)
+    private let surface = Color(red: 25/255, green: 33/255, blue: 57/255)
+    private let accent = Color(red: 89/255, green: 219/255, blue: 195/255)
 
     var body: some View {
         NavigationStack {
@@ -86,25 +88,34 @@ private struct Shell: View {
 
     var welcome: some View {
         ZStack {
-            LinearGradient(colors: [ink, Color(red: 0.065, green: 0.18, blue: 0.19)], startPoint: .bottomLeading, endPoint: .topTrailing).ignoresSafeArea()
+            LinearGradient(colors: [ink, Color(red: 0.15, green: 0.19, blue: 0.34)], startPoint: .bottomLeading, endPoint: .topTrailing).ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    Image(systemName: "play.rectangle.fill").font(.system(size: 48)).foregroundStyle(.mint)
-                    Text("Lanternfin").font(.system(size: 44, weight: .bold))
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Lanternfin Home").font(.title2.bold())
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "play.rectangle.fill").foregroundStyle(accent)
+                        Text("Lanternfin").fontWeight(.semibold)
+                    }.font(.largeTitle).padding(.vertical, 10)
+                    VStack(alignment: .leading, spacing: 14) {
+                        Label("Lanternfin Home", systemImage: "house.fill").font(.title2.bold())
                         Text("Use your household’s sources, profiles, and watch progress.").foregroundStyle(.secondary)
-                        Button(savedHome.isEmpty ? "Connect to Home" : "Open Home") {
+                        Button {
                             if let url = try? address(savedHome) { openHome(url) } else { go(.connect) }
-                        }.buttonStyle(.borderedProminent)
+                        } label: {
+                            Text(savedHome.isEmpty ? "Connect to Home" : "Open Home")
+                                .fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 30)
+                        }.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(ink)
                         if !savedHome.isEmpty { Button("Manage Home connection") { go(.connect) } }
-                    }.card()
+                    }.card().overlay(RoundedRectangle(cornerRadius: 20).stroke(accent.opacity(0.5)))
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Standalone player").font(.title2.bold())
+                        Label("Standalone player", systemImage: "play.tv").font(.title2.bold())
                         Text("Open your own playlist directly on this device.").foregroundStyle(.secondary)
-                        Button("Open standalone player") { if account.location.isEmpty { go(.standalone) } else { load() } }.buttonStyle(.bordered)
+                        Button {
+                            if account.location.isEmpty { go(.standalone) } else { load() }
+                        } label: {
+                            Text("Open standalone player").fontWeight(.medium).frame(maxWidth: .infinity, minHeight: 30)
+                        }.buttonStyle(.bordered)
                     }.card()
-                }.padding(24).frame(maxWidth: 540)
+                }.padding(20).frame(maxWidth: 560).frame(maxWidth: .infinity)
             }
         }.disabled(busy)
     }
@@ -119,7 +130,7 @@ private struct Shell: View {
                 if !savedHome.isEmpty { Button("Forget this Home", role: .destructive) { forgetHome = true } }
             } header: { Text("Connect to your Home") } footer: { Text("On your Home computer, run start.bat or ./start.sh. Paste its sign-in link here. On the same Wi-Fi you can also enter its local address and pairing code.") }
             if !issue.isEmpty { Text(issue).foregroundStyle(.orange) }
-        }
+        }.scrollContentBackground(.hidden).background(ink.ignoresSafeArea())
     }
 
     var accountForm: some View {
@@ -139,7 +150,7 @@ private struct Shell: View {
                 do { try Vault.forget(); account = Account(); streams = []; lastMode = ""; go(.welcome) }
                 catch { issue = error.localizedDescription }
             } }
-        }
+        }.scrollContentBackground(.hidden).background(ink.ignoresSafeArea())
     }
 
     func load() {
@@ -160,21 +171,60 @@ private struct Shell: View {
     }
     var library: some View {
         let filtered = streams.filter { (group.isEmpty || $0.group == group) && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)) }
-        return List {
-            Section {
-                Picker("Group", selection: $group) {
-                    Text("All groups").tag("")
-                    ForEach(Set(streams.map(\.group).filter { !$0.isEmpty }).sorted(), id: \.self) { Text($0).tag($0) }
+        let groups = Set(streams.map(\.group).filter { !$0.isEmpty }).sorted()
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if !groups.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 8) {
+                            ForEach([""] + groups, id: \.self) { name in
+                                Button { group = name } label: {
+                                    Text(name.isEmpty ? "All groups" : name)
+                                        .lineLimit(1).padding(.horizontal, 18).frame(minHeight: 44)
+                                        .foregroundStyle(name == group ? ink : Color.white)
+                                        .background(name == group ? accent : surface, in: Capsule())
+                                }.accessibilityAddTraits(name == group ? .isSelected : [])
+                            }
+                        }
+                    }
                 }
-                Button("Edit source") { go(.standalone) }
-            }
-            if filtered.isEmpty { Text("No matching streams").foregroundStyle(.secondary) }
-            ForEach(filtered) { item in
-                Button { selection = item } label: {
-                    VStack(alignment: .leading) { Text(item.title).foregroundStyle(.primary); if !item.group.isEmpty { Text(item.group).font(.caption).foregroundStyle(.secondary) } }
+                HStack {
+                    Text(filtered.count == 1 ? "1 stream" : "\(filtered.count) streams").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Edit source") { go(.standalone) }.frame(minHeight: 44)
                 }
-            }
-        }.searchable(text: $search, prompt: "Find a stream")
+                if filtered.isEmpty {
+                    ContentUnavailableView("No matching streams", systemImage: "magnifyingglass", description: Text("Try another group or a shorter search."))
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 10) {
+                    ForEach(filtered) { item in
+                        Button { selection = item } label: {
+                            HStack(spacing: 12) {
+                                Text(String(item.title.prefix(2)).uppercased()).font(.headline)
+                                    .lineLimit(1).minimumScaleFactor(0.6)
+                                    .frame(width: 46, height: 46).foregroundStyle(accent)
+                                    .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.title).font(.headline).foregroundStyle(.primary).lineLimit(2)
+                                    if !item.group.isEmpty {
+                                        Text(item.group).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "play.fill").font(.subheadline).foregroundStyle(accent).accessibilityHidden(true)
+                            }
+                            .multilineTextAlignment(.leading).padding(14)
+                            .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
+                            .background(surface, in: RoundedRectangle(cornerRadius: 18))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }.padding(16)
+        }
+        .background(ink.ignoresSafeArea())
+        .searchable(text: $search, prompt: "Find a stream")
+        .scrollDismissesKeyboard(.interactively)
     }
 }
 
