@@ -76,7 +76,7 @@ export function homeHero(root: HTMLElement, options: Options) {
       art.hidden = true; art.onerror = null; art.removeAttribute('src'); art.replaceWith(next); art = next
       if (image) art.src = image
     }
-    art.dataset.kind = image && image === preview?.backdrop ? 'backdrop' : 'poster'
+    art.dataset.kind = image && image === preview?.backdrop ? 'backdrop' : live ? 'logo' : 'poster'
     play.textContent = channel ? tr(kind === 'series' ? 'View episodes' : '▶ Watch now') : tr('Browse Live TV')
     // Keep the visible title and its versions together even across a refresh.
     play.onclick = () => { if (!available()) return; if (channel) options.activate(channel, selected?.versions); else options.browse() }

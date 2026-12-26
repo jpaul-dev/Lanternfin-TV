@@ -49,6 +49,28 @@ export function moveFocus(direction: Direction, root: HTMLElement): void {
   let memory = memories.get(root); if (!memory) { memory = { rows: new WeakMap() }; memories.set(root, memory) }
   const vertical = direction === 'up' || direction === 'down', rtl = document.documentElement.dir === 'rtl'
   const towardNav = rtl ? 'right' : 'left', intoContent = rtl ? 'left' : 'right'
+  // Setup contains two independently scrolling columns. Their fields must
+  // stay in order even when the nearest control sits in the other column.
+  const setupPane = active.closest('#setup .intro, #source-form')
+  if (setupPane) {
+    const form = setupPane.id === 'source-form'
+    if (!form && direction === intoContent && !active.closest('#profile-list')) {
+      memory.returnTo = active
+      focusItem(items.find(node => node.id === 'source-kind')); return
+    }
+    if (form && direction === towardNav) {
+      const prior = memory.returnTo
+      focusItem(prior && items.includes(prior) && prior.closest('#setup .intro') ? prior : items.find(node => node.id === 'phone-setup')); return
+    }
+    if (vertical) {
+      const column = items.filter(node => setupPane.contains(node))
+      const next = form ? column.indexOf(active) + (direction === 'down' ? 1 : -1) :
+        nextFocus(focusBox(active), column.map(focusBox), direction)
+      if (column[next]) focusItem(column[next])
+      else if (direction === 'down') focusItem(items.find(node => node.id === 'about-open'))
+      return
+    }
+  }
   const nav = root.querySelector<HTMLElement>('#tv-nav'), navItems = nav ? items.filter(node => nav.contains(node)) : []
   const enterNav = () => {
     if (!navItems.length) return
@@ -56,6 +78,17 @@ export function moveFocus(direction: Direction, root: HTMLElement): void {
     focusItem(navItems.find(node => node.getAttribute('aria-current') === 'page' || node.getAttribute('aria-pressed') === 'true') || navItems[0])
   }
   if (nav?.contains(active)) {
+    if (nav.classList.contains('top-nav')) {
+      if (!vertical) {
+        const step = direction === intoContent ? 1 : -1
+        focusItem(navItems[navItems.indexOf(active) + step])
+      } else if (direction === 'down') {
+        const previous = memory.returnTo
+        focusItem(previous && items.includes(previous) && !nav.contains(previous) ? previous :
+          items.find(node => node.id === 'hero-play') || items.find(node => !nav.contains(node)))
+      }
+      return
+    }
     if (vertical) focusItem(navItems[Math.max(0, Math.min(navItems.length - 1, navItems.indexOf(active) + (direction === 'down' ? 1 : -1)))])
     else if (direction === intoContent) {
       const previous = memory.returnTo
@@ -64,6 +97,22 @@ export function moveFocus(direction: Direction, root: HTMLElement): void {
     return
   }
   items = items.filter(node => !nav?.contains(node))
+  if (vertical && active.closest('#detail')) {
+    const season = items.find(node => node.id === 'detail-season')
+    const episodes = items.filter(node => node.closest('#episode-grid'))
+    const target = direction === 'down'
+      ? active.closest('.detail-copy .actions') ? season : active === season ? episodes[0] : undefined
+      : active === season ? items.find(node => node.id === 'detail-play') : episodes.includes(active) ? season : undefined
+    if (target) { focusItem(target); return }
+  }
+  if (active.id === 'hero-play') {
+    if (direction === 'down') {
+      const first = items.find(node => node.closest('#home-rows .poster-rail'))
+      const rail = first?.closest<HTMLElement>('.poster-rail')
+      if (first && rail) { focusItem(memory.rows.get(rail) || first); return }
+    }
+    if (direction === 'up' && nav?.classList.contains('top-nav')) { enterNav(); return }
+  }
   const rail = active.closest<HTMLElement>('.poster-rail'), row = active.closest<HTMLElement>('#home-rows .home-row')
   if (rail) {
     memory.rows.set(rail, active)
@@ -100,7 +149,7 @@ export function moveFocus(direction: Direction, root: HTMLElement): void {
   if (pane) items = items.filter(node => pane.contains(node))
   const next = nextFocus(focusBox(active), items.map(focusBox), direction)
   if (next >= 0) focusItem(items[next])
-  else if (direction === towardNav) enterNav()
+  else if (direction === towardNav || direction === 'up' && nav?.classList.contains('top-nav')) enterNav()
 }
 
 export function keyAction(key: string, code: number): string {

@@ -1,7 +1,7 @@
 /* The original TV UI's dark canvas, accent, sidebar, hero, rails and poster focus. */
 /* Channel/time guide: fixed viewport, chronological columns and bounded rows. */
 [data-screen=schedule] header,[data-screen=schedule] footer,[data-screen=schedule] #notice:empty{display:none}
-[data-screen=schedule].in-library #app{padding-top:calc(.85rem + var(--safe-y));padding-bottom:calc(.85rem + var(--safe-y))}
+
 #schedule{height:calc(100vh - 1.7rem - var(--safe-y) - var(--safe-y));display:flex;flex-direction:column;min-height:14rem}
 .schedule-heading{display:flex;justify-content:space-between;align-items:center;flex-shrink:0;margin-bottom:.5rem}
 .schedule-heading h1{font-size:1.4rem;margin:0}.schedule-heading .eyebrow{font-size:.55rem;margin:0 0 .2rem}
@@ -61,7 +61,7 @@ label{display:block;margin:.7rem 0 .4rem;font-size:.8rem;font-weight:600}
 .check{display:flex;align-items:center;font-size:.76rem}
 .check input{width:1.05rem;height:1.05rem;min-height:0;margin:0 .65rem 0 0}
 #app{padding:calc(1.6rem + var(--safe-y)) calc(2.2rem + var(--safe-x));margin:auto;max-width:1920px}
-.in-library #app{padding-left:11.7rem}
+
 header,.brand,.heading,.filters,.pagination,footer,.actions{display:flex;align-items:center}
 header{justify-content:space-between;margin-bottom:1.35rem}
 .brand{font-size:1.1rem;font-weight:650;letter-spacing:-.04em}
@@ -125,14 +125,6 @@ html.watching,.watching body{background:transparent}
 .scrub-times{display:flex;justify-content:space-between;gap:1rem;align-items:center;font-size:.8rem;font-variant-numeric:tabular-nums;direction:ltr}.scrub-times strong{color:var(--accent)}.scrub-osd progress{width:100%;height:.2rem;margin:.75rem 0 0;accent-color:var(--accent);direction:ltr}
 #playback-busy{position:fixed;right:calc(3rem + var(--safe-x));top:calc(2rem + var(--safe-y));z-index:55;display:flex;align-items:center;gap:.6rem;background:#101118ed;border-radius:.6rem;padding:.65rem .9rem;color:#fff;font-size:.75rem}#playback-busy span{width:.75rem;height:.75rem;border-radius:50%;border:2px solid #ffffff55;border-top-color:var(--accent);animation:buffering-spin 1s linear infinite}@keyframes buffering-spin{to{transform:rotate(360deg)}}[data-motion=reduced] #playback-busy span{animation:none}@media(prefers-reduced-motion:reduce){#playback-busy span{animation:none}}
 
-#tv-nav{position:fixed;inset:0 auto 0 0;width:9.8rem;padding:1.5rem .7rem;background:#14151d;border-right:1px solid #252630;display:flex;flex-direction:column;gap:.35rem;z-index:20}
-.nav-logo{width:2.4rem;height:2.4rem;margin:.05rem .7rem 1.4rem}
-#tv-nav button{display:flex;gap:.7rem;align-items:center;font-size:.75rem;min-height:2.65rem;border:0;background:none;text-align:left;color:#b8b6c4}
-#tv-nav button>span{width:1.15rem;font-size:1.2rem;text-align:center}
-#tv-nav button[aria-current=page],#tv-nav button[aria-pressed=true]{background:#342738;color:#ffd7f4}
-#tv-nav button:focus{background:#35303e;color:#fff}
-.nav-divider{height:1px;background:#2a2935;margin:.7rem}
-#nav-settings{margin-top:auto}
 #view-all[aria-pressed=true]{border-color:#6c4d65}
 .hero{position:relative;isolation:isolate;overflow:hidden;border-radius:.8rem;min-height:14rem;background:radial-gradient(ellipse at 85% 25%,#464052,transparent 60%),linear-gradient(115deg,#211d30,#161b26)}
 #hero-art{position:absolute;right:0;top:0;width:60%;height:100%;object-fit:cover;opacity:.7}
@@ -167,8 +159,7 @@ html.watching,.watching body{background:transparent}
 }
 
 @media(max-width:800px){:root{font-size:14px}
-#tv-nav{width:8rem}
-.in-library #app{padding-left:9rem}
+
 .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .panel{grid-template-columns:1fr;gap:1rem}
 .intro{padding:0}
@@ -198,20 +189,13 @@ video::cue{font-family:Geist,Arial,sans-serif;background:#000b;color:#fff}
 #player-surface .shaka-text-container{position:absolute;inset:0;pointer-events:none;min-width:48px;width:100%;font-family:Geist,Arial,sans-serif;font-size:4vh;line-height:1.35;color:#fff;z-index:2;padding:0 3vw 3vh;overflow:hidden;direction:ltr}
 #player-surface .shaka-text-container .shaka-text-wrapper{display:inline;background:none}
 
-/* Match the Android TV shell's compact icon rail and category/list/guide composition. */
+/* TV category, list and guide composition. */
 :root{background:#0b1014;--surface:#151b20;--line:#2c343b;--muted:#83909a;--accent:#59dbc3;font-size:max(12px,min(1.6667vw,2.963vh))}
-.in-library #app{padding:1.5rem 1.5rem 1rem 6.5rem;max-width:none}
+
 .in-library header{display:none}
-#tv-nav{width:5rem;padding:.5rem;background:#0b1014;border:0;gap:.3rem;transition:width .15s;overflow:hidden}
-#tv-nav .nav-logo{display:none}
-#tv-nav button{position:relative;flex-shrink:0;width:4rem;min-height:2.8rem;padding:.5rem 1.15rem;border-radius:1rem;white-space:nowrap;font-size:0;color:var(--muted);gap:.8rem}
-#tv-nav button>span{display:flex;align-items:center;justify-content:center;flex:0 0 1.6rem;width:1.6rem;font-size:1.4rem}
+
 #tv-nav svg{width:1.5rem;height:1.5rem;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
-#tv-nav button[aria-current=page],#tv-nav button[aria-pressed=true]{background:#20282e;color:var(--accent)}
-#tv-nav button[aria-current=page]:before{content:'';position:absolute;width:.2rem;left:0;top:.5rem;bottom:.5rem;background:var(--accent);border-radius:1rem}
-#tv-nav:focus-within{width:11.5rem;box-shadow:1rem 0 2rem #0007}
-#tv-nav:focus-within button{width:10.4rem;font-size:.8rem}
-.nav-divider{margin:.2rem .6rem}
+
 .hero{min-height:13.5rem;border-radius:1rem}.hero-copy{min-height:13.5rem}.hero h2{font-size:1.9rem}
 .poster-rail .channel{flex-basis:9.4rem}.poster-rail .card-art{height:14rem}
 .library-loading{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.4rem 0 1rem;color:var(--muted);font-size:.58rem}
@@ -255,9 +239,7 @@ progress{width:100%;height:.15rem;border:0;accent-color:var(--accent)}progress::
 [data-browse=live] .pagination{margin:.6rem 0;font-size:.55rem;gap:.5rem}[data-browse=live] .pagination button{min-height:1.5rem;font-size:.58rem}
 [data-browse=live][data-screen=catalog] footer{display:none}
 :root{--text-scale:1;--safe-x:0vw;--safe-y:0vh;font-size:max(12px,calc(min(1.6667vw,2.963vh)*var(--text-scale)))}
-.in-library #app{padding:calc(1.5rem + var(--safe-y)) calc(1.5rem + var(--safe-x)) calc(1rem + var(--safe-y)) calc(6.5rem + var(--safe-x))}
-#tv-nav{top:var(--safe-y);bottom:var(--safe-y);left:var(--safe-x);overflow-y:auto;scrollbar-width:none}
-#tv-nav::-webkit-scrollbar{width:0}
+
 #guide-panel{height:calc(100vh - 3rem - var(--safe-y) - var(--safe-y))}
 #channels.live-rows{max-height:calc(100vh - 9.2rem - var(--safe-y) - var(--safe-y))}
 .play-controls{padding-bottom:calc(2rem + var(--safe-y));padding-left:calc(5vw + var(--safe-x));padding-right:calc(5vw + var(--safe-x))}
@@ -290,8 +272,7 @@ progress{width:100%;height:.15rem;border:0;accent-color:var(--accent)}progress::
 [data-large-ui=true] .intro{padding-top:0}
 [data-theme=light]{background:#f2f4f6;color:#15212a;color-scheme:light;--surface:#fff;--line:#cdd5db;--muted:#566773}
 [data-theme=light] button,[data-theme=light] input,[data-theme=light] select{color:#17232c;background:#e6ebee}
-[data-theme=light] #tv-nav{background:#f2f4f6}[data-theme=light] #tv-nav button{background:transparent;color:#596873}
-[data-theme=light] #tv-nav button[aria-current=page],[data-theme=light] #tv-nav button[aria-pressed=true],[data-theme=light] #tv-nav button:focus{background:#dde4e9;color:var(--accent)}
+
 [data-theme=light] .live-rows .channel,[data-theme=light] #guide-panel,[data-theme=light] .home-shortcuts button,[data-theme=light] .info-panel,[data-theme=light] .track-menu{background:#fff}
 [data-theme=light] .settings-row,[data-theme=light] .settings-row select,[data-theme=light] #category-list button,[data-theme=light] #categories-back,[data-theme=light] .channel{background:transparent}
 [data-theme=light] .settings-row:focus-within,[data-theme=light] .settings-row:focus,[data-theme=light] .live-rows .channel:focus{background:#e0e6ec}
@@ -357,17 +338,17 @@ progress{width:100%;height:.15rem;border:0;accent-color:var(--accent)}progress::
 
 .browse-options{flex-wrap:wrap}.browse-options button{font-size:.6rem;min-height:1.8rem;padding:.3rem .6rem}#page-jump{width:4rem;min-height:2rem;padding:.35rem;text-align:center;font-size:.7rem}.pagination{flex-wrap:wrap}
 .channel{scroll-margin-block:1rem}
-[dir=rtl] .brand img{margin-right:0;margin-left:.6rem}[dir=rtl] #tv-nav{left:auto;right:var(--safe-x)}[dir=rtl].in-library #app{padding-left:calc(1.5rem + var(--safe-x));padding-right:calc(6.5rem + var(--safe-x))}[dir=rtl] #tv-nav button{text-align:right}[dir=rtl] #tv-nav button[aria-current=page]:before{left:auto;right:0}[dir=rtl] #tv-nav:focus-within{box-shadow:-1rem 0 2rem #0007}[dir=rtl] .account-row dd{text-align:left}[dir=rtl] .check input{margin-right:0;margin-left:.65rem}[dir=rtl] .manage-choices small{margin-left:0;margin-right:auto}[dir=rtl] .diagnostics-codecs{text-align:right}[dir=rtl] .eyebrow{letter-spacing:0}[dir=rtl] input[type=password],[dir=rtl] input[inputmode=url],[dir=rtl] #diagnostics-text,[dir=rtl] #backup-output,[dir=rtl] #backup-input{direction:ltr;text-align:left}
+[dir=rtl] .brand img{margin-right:0;margin-left:.6rem}[dir=rtl] #tv-nav button{text-align:right}[dir=rtl] #tv-nav button[aria-current=page]:before{left:auto;right:0}[dir=rtl] #tv-nav:focus-within{box-shadow:-1rem 0 2rem #0007}[dir=rtl] .account-row dd{text-align:left}[dir=rtl] .check input{margin-right:0;margin-left:.65rem}[dir=rtl] .manage-choices small{margin-left:0;margin-right:auto}[dir=rtl] .diagnostics-codecs{text-align:right}[dir=rtl] .eyebrow{letter-spacing:0}[dir=rtl] input[type=password],[dir=rtl] input[inputmode=url],[dir=rtl] #diagnostics-text,[dir=rtl] #backup-output,[dir=rtl] #backup-input{direction:ltr;text-align:left}
 /* Chromium 79 has grid gaps but no flex gaps. Keep cards and remote targets apart. */
 .legacy-flex-gap .actions>*{margin:.2rem}
-.legacy-flex-gap .poster-rail>*+*,.legacy-flex-gap #tv-nav button>span{margin-inline-end:.8rem}
+.legacy-flex-gap .poster-rail>*+*{margin-inline-end:.8rem}
 .legacy-flex-gap .filters>div+div{margin-inline-start:1.2rem}
 .legacy-flex-gap .detail-content>.detail-copy{margin-inline-start:1.6rem}
 .legacy-flex-gap .episode-heading>div>*+*{margin-inline-start:.75rem}
 .legacy-flex-gap .episode-row>.episode-copy,.legacy-flex-gap .playing-heading>div{margin-inline-start:1rem}
 .legacy-flex-gap #episode-grid>*+*{margin-top:.6rem}
 .legacy-flex-gap .settings-list>*+*{margin-top:.4rem}
-.legacy-flex-gap #tv-nav>button+button{margin-top:.3rem}
+
 .legacy-flex-gap .pagination>*+*{margin-inline-start:.7rem}
 .legacy-flex-gap .settings-row>select{margin-inline-start:1rem}
 .legacy-flex-gap .library-loading>button,.legacy-flex-gap #playback-busy>span{margin-inline-start:.6rem}

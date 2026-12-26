@@ -4,6 +4,7 @@ import { syncTVHomeSources } from "./home-sync"
 import { homeCompatibilityPlayer } from './home-player'
 import './compatibility'
 import './app.css'
+import './cinema.css'
 import { backupUI } from './backup-ui'
 import { resetAppData } from './reset'
 import { resetUI } from './reset-ui'
@@ -124,6 +125,7 @@ let matching: { guide: TVGuide; library: TVLibrary; channel: Channel } | undefin
 const liveQueue = new LiveQueue(), episodeContext = new EpisodeContext()
 let zapDigits = '', zapTimer: ReturnType<typeof setTimeout> | undefined, playbackGuideLoading: AbortController | undefined
 let playbackProgrammes: Programme[] = []
+let guidePreview = false
 let contextCard: HTMLElement | undefined, contextChannel: Channel | undefined
 let heldCard: HTMLElement | undefined, holdTimer: ReturnType<typeof setTimeout> | undefined, holdOpened = false
 let nextTimer: ReturnType<typeof setTimeout> | undefined
@@ -164,6 +166,11 @@ const embeddedSubtitles = mp4SubtitleUI($('track-menu'), {
 })
 function resetSubtitles() { embeddedSubtitles.reset(); externalSubtitles.reset() }
 navigationIcons($('tv-nav'))
+function navClock() {
+  const stamp = new Date()
+  $('nav-clock').textContent = stamp.toLocaleTimeString(interfaceLocale(), { hour: 'numeric', minute: '2-digit' })
+}
+setInterval(() => { if (!$('tv-nav').hidden && !away) navClock() }, 15000)
 const translateStatic = staticTranslations($('app'))
 const settingsNote = translatedText($('settings-note')), libraryNote = translatedText($('library-note'))
 try { preferenceStorage = localStorage; preferences = readPreferences(localStorage) } catch { /* Session settings still work. */ }
@@ -216,13 +223,31 @@ const schedule = scheduleUI($('schedule'), {
   clock: () => preferences.guideClock,
   invalidate: () => guide?.refresh(),
   incomplete: () => activeSource?.kind === 'xtream' && !providerIndex?.progress.complete,
-  watch(channel, queue) { playbackReturn = 'schedule'; liveQueue.reset(queue, channel); startWatching(channel) },
+  watch(channel, queue) {
+    playbackReturn = 'schedule'; liveQueue.reset(queue, channel)
+    if (guidePreview && currentChannel && channelId(channel) === channelId(currentChannel)) { returnToPlayback(); return }
+    if (guidePreview) releasePlayback()
+    startWatching(channel)
+  },
   details(channel, programme) { guideChannel = channel; openProgramme(programme, 'schedule') },
-  list: () => { void browse('live') }, back: goHome, sidebar: () => button('nav-live').focus(),
+  list: () => { void browse('live') }, back: () => guidePreview ? returnToPlayback() : goHome(), sidebar: () => button('nav-live').focus(),
 })
 function openSchedule() {
   if (!activeSource) return
   browseView = 'live'; libraryView = 'all'; show('schedule'); schedule.open(sourceId(activeSource))
+  positionPreview()
+}
+// Keep the one active decoder attached. Moving a video between DOM parents
+// can reload an HLS stream and open a second provider connection.
+function positionPreview() {
+  if (!guidePreview) return
+  const box = $('schedule-preview').getBoundingClientRect(), style = $('player-surface').style
+  for (const prop of ['top', 'left', 'width', 'height'] as const) style.setProperty(`--preview-${prop}`, `${box[prop]}px`)
+}
+window.addEventListener('resize', positionPreview)
+function returnToPlayback() {
+  guidePreview = false; show('playback'); updatePlaybackContext(); controls()
+  button('live-guide').focus()
 }
 function restoreSchedule() { show('schedule'); if (!away) schedule.resume() }
 let categoryDirectory: AbortController | undefined
@@ -239,6 +264,7 @@ downloads.load()
 if (away) downloads.suspend()
 function show(next: Screen) {
   if (resetFlow.locked && next !== 'reset') return
+  if (guidePreview && next !== 'schedule') releasePlayback()
   if (next !== 'settings') preferenceChoices.close(false)
   if (screen === 'catalog' && browseView === 'home' && next !== 'catalog' && document.activeElement instanceof HTMLElement && $('home-content').contains(document.activeElement)) homeReturn = { node: document.activeElement, scroll: window.scrollY }
   if (next !== 'schedule') schedule.suspend()
@@ -271,9 +297,13 @@ function show(next: Screen) {
   for (const id of SCREENS) $(id).hidden = id !== next
   $('tv-nav').hidden = !activeSource || !['catalog', 'schedule', 'settings', 'detail', 'account', 'backup', 'diagnostics', 'manage', 'downloads', 'updates', 'layout', 'visibility'].includes(next)
   document.documentElement.classList.toggle('in-library', !$('tv-nav').hidden)
-  $('player-surface').hidden = next !== 'playback'
+  $('player-surface').hidden = next !== 'playback' && !guidePreview
+  $('player-surface').classList.toggle('in-guide', guidePreview)
+  $('schedule-playing').hidden = !guidePreview
+  $('schedule-playing').textContent = guidePreview ? currentChannel?.name || '' : ''
+  if (!$('tv-nav').hidden) navClock()
   document.documentElement.classList.toggle('watching', next === 'playback')
-  if (next !== 'playback') { $('track-menu').hidden = true; resetSubtitles() }
+  if (next !== 'playback') { $('track-menu').hidden = true; if (!guidePreview) resetSubtitles() }
   notice('')
   if (next === 'setup') renderProfiles()
   if (next === 'settings') { select('source-guide-offset').value = String(activeGuideOffset); select('source-guide-offset').disabled = !activeSource || activeSource.kind === 'direct'; syncAccent(); syncGuideCorrection() }
@@ -285,6 +315,7 @@ function show(next: Screen) {
 }
 function sourceKind() {
   const kind = select('source-kind').value
+  $('cache-options').hidden = !input('remember').checked || kind === 'direct'
   $('login-fields').hidden = kind !== 'xtream'
   $('keep-library-field').hidden = kind === 'direct'
   $('playlist-cache-help').hidden = kind !== 'playlist'
@@ -400,6 +431,7 @@ $('phone-setup').onclick = () => openTVHomeSignin(__TV_TARGET__)
 $('cancel-load').onclick = () => { cancelLoad(); notice('Loading cancelled.'); button('connect').focus() }
 select('source-kind').onchange = () => { input('keep-library').checked = false; sourceKind() }
 input('remember').onchange = async () => {
+  $('cache-options').hidden = !input('remember').checked || select('source-kind').value === 'direct'
   input('keep-library').disabled = !input('remember').checked
   if (input('remember').checked) return
   input('keep-library').checked = false
@@ -495,17 +527,39 @@ function setSearchBusy(busy: boolean) {
   button('next').disabled = wait || (page + 1) * PAGE_SIZE >= filtered.length
   button('page-go').disabled = wait || filtered.length <= PAGE_SIZE
 }
+// Never issue provider detail requests as the user flies through the grid.
+// Reuse artwork and metadata from this source's catalog or title cache.
+function featureTitle(channel?: Channel) {
+  const feature = $('browse-feature'), art = $<HTMLImageElement>('browse-art')
+  feature.hidden = !channel || !['movie', 'series'].includes(browseView)
+  feature.closest('.heading')?.classList.toggle('features-title', !feature.hidden)
+  if (!channel || feature.hidden) { art.hidden = true; art.removeAttribute('src'); return }
+  const cached = titlePreviews?.read(channel)
+  $('browse-feature-title').textContent = channel.name
+  $('browse-feature-meta').textContent = (cached?.metadata || [channel.year, channel.rating ? `${channel.rating.toFixed(1)} / 10` : '', channel.group]).filter(Boolean).join(' · ')
+  $('browse-feature-plot').textContent = cached?.description || channel.description || ''
+  const image = cached?.backdrop || cached?.poster || channel.logo
+  if (image && image !== art.getAttribute('src')) {
+    art.hidden = true
+    art.onload = () => { art.hidden = false }
+    art.onerror = () => { art.hidden = true }
+    art.src = image
+  } else if (!image) { art.hidden = true; art.removeAttribute('src') }
+}
 function render() {
   groups.sync()
   const grid = $('channels'), focused = grid.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.channel : undefined
   const focusedIndex = focused ? [...grid.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement) : -1
   grid.textContent = ''
   const live = browseView === 'live' && libraryView === 'all'
+  const pageItems = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+  featureTitle(pageItems[0])
   grid.classList.toggle('live-rows', live)
-  filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).forEach((channel, index) => {
+  pageItems.forEach((channel, index) => {
     const versions = catalogVariants.get(channel)?.members
     const item = channelCard(channel, () => { lastChannel = index; focusedBrowse = { kind: 'title', id: channelId(channel) }; watch(channel, versions) }, library, versions)
     if (live) { const number = document.createElement('span'); number.className = 'channel-number'; number.textContent = String(page * PAGE_SIZE + index + 1); item.prepend(number); item.onfocus = () => selectGuide(channel) }
+    else if (browseView === 'movie' || browseView === 'series') item.onfocus = () => featureTitle(channel)
     grid.append(item)
   })
   if (live && (!guideChannel || !filtered.includes(guideChannel))) selectGuide(filtered[page * PAGE_SIZE])
@@ -589,6 +643,7 @@ function controls() {
   if (state === 'playing' && $('track-menu').hidden) controlsTimer = setTimeout(() => { if (screen === 'playback' && state === 'playing') $('controls').hidden = true }, 6500)
 }
 function report(next: State, detail?: string) {
+  if (guidePreview && ['error', 'ended'].includes(next)) returnToPlayback()
   const keepControlsHidden = $('controls').hidden && hasPlayed && ['playing', 'buffering'].includes(next)
   state = next
   playbackDiagnostics.record(next, detail)
@@ -640,17 +695,17 @@ function renderProfiles() {
     const open = document.createElement('button'); open.className = 'profile-open'; open.textContent = profile.name
     const info = document.createElement('small'); info.textContent = `${profile.source.kind === 'xtream' ? 'Xtream' : profile.source.kind === 'playlist' ? 'M3U' : 'Stream'}${activeSource && sourceId(activeSource) === profile.id ? ' · Active' : ''}`; open.append(info)
     open.onclick = () => { fillProfile(profile); $('source-form').dispatchEvent(new Event('submit', { cancelable: true })) }
-    const edit = document.createElement('button'); edit.textContent = 'Edit'; edit.setAttribute('aria-label', `Edit ${profile.name}`); edit.onclick = () => { fillProfile(profile); input('source-name').focus() }
+    const edit = document.createElement('button'); edit.textContent = 'Edit'; edit.setAttribute('aria-label', `Edit ${profile.name}`); edit.onclick = () => { fillProfile(profile); expandSource(true); input('source-name').focus() }
     const remove = document.createElement('button'); remove.textContent = 'Remove'; remove.setAttribute('aria-label', `Remove ${profile.name}`)
     remove.onclick = async () => {
       browseHistory.forget(profile.id)
-      try { removeProfile(localStorage, profile.source); forgetLibrary(localStorage, profile.source); if (activeSource && sourceId(activeSource) === profile.id) { library?.setStorage(null); keepActiveLibrary = false; cacheSaving?.abort() }; if (editingSource && sourceId(editingSource) === profile.id) input('remember').checked = false; renderProfiles(); await catalogCache.forget(profile.source); $('saved-sources').hidden ? input('source-name').focus() : button('profile-new').focus(); notice('Source removed from TV storage. An already open source stays available for this session.') }
+      try { removeProfile(localStorage, profile.source); forgetLibrary(localStorage, profile.source); if (activeSource && sourceId(activeSource) === profile.id) { library?.setStorage(null); keepActiveLibrary = false; cacheSaving?.abort() }; if (editingSource && sourceId(editingSource) === profile.id) input('remember').checked = false; renderProfiles(); await catalogCache.forget(profile.source); $('saved-sources').hidden ? select('source-kind').focus() : button('profile-new').focus(); notice('Source removed from TV storage. An already open source stays available for this session.') }
       catch { notice('The TV could not remove this source. Try again or clear app data in TV settings.') }
     }
     row.append(open, edit, remove); list.append(row)
   }
 }
-$('profile-new').onclick = () => { select('profile-accent').value = ''; input('keep-library').checked = false; editingSource = undefined; select('guide-offset').value = '0'; input('source-name').value = input('source-url').value = input('username').value = input('password').value = input('guide-url').value = ''; input('remember').checked = false; select('source-kind').value = 'playlist'; sourceKind(); input('source-name').focus() }
+$('profile-new').onclick = () => { select('profile-accent').value = ''; input('keep-library').checked = false; editingSource = undefined; select('guide-offset').value = '0'; input('source-name').value = input('source-url').value = input('username').value = input('password').value = input('guide-url').value = ''; input('remember').checked = false; select('source-kind').value = 'playlist'; sourceKind(); expandSource(false); select('source-kind').focus() }
 function playChannel(channel: Channel) {
   playbackReturn = screen === 'detail' ? 'detail' : 'catalog'
   const recent = library?.lastPlayed(channel)
@@ -700,6 +755,8 @@ async function loadEpisodeContext(channel: Channel) {
 $('play-series').onclick = () => { const parent = currentChannel && parentSeries(currentChannel); if (parent) { stopWatching(); void openTitle(parent) } }
 function updatePlaybackContext() {
   const live = currentChannel?.mediaKind === 'live'
+  // AVPlay uses a hardware plane with its own fullscreen display rectangle.
+  $('live-guide').hidden = !live || !activeSource || __TV_TARGET__ === 'tizen'
   $('playback-kind').textContent = currentChannel && localDownload(currentChannel) ? 'WATCHING OFFLINE' : live ? `LIVE TV · CHANNEL ${liveQueue.number}` : 'NOW WATCHING'
   button('stop').textContent = playbackReturn === 'schedule' ? 'Back to guide' : playbackReturn === 'downloads' ? 'Back to downloads' : playbackReturn === 'detail' ? 'Back to details' : playbackReturn === 'programme' ? 'Back to programme' : 'Back to streams'
   $('favorite').hidden = !!currentChannel && !!localDownload(currentChannel)
@@ -779,8 +836,8 @@ function saveProgress(ended = false) {
     libraryNote.set(progressSaveIssue)
   }
 }
-function stopWatching() {
-  const stopped = currentChannel
+function releasePlayback() {
+  guidePreview = false
   resetSubtitles()
   episodeContext.cancel()
   cancelNextEpisode()
@@ -788,6 +845,10 @@ function stopWatching() {
   saveProgress(); currentChannel = undefined
   scrub.hide()
   clearTimeout(controlsTimer); player?.stop()
+}
+function stopWatching() {
+  const stopped = currentChannel
+  releasePlayback()
   if (playbackReturn === 'downloads') { downloadView.open(); show('downloads'); return }
   if (playbackReturn === 'schedule') { restoreSchedule(); return }
   if (playbackReturn === 'programme' && selectedProgramme) { show('programme'); button('programme-back').focus(); return }
@@ -837,7 +898,15 @@ setInterval(() => {
 input('seek-position').onfocus = () => { input('seek-position').value = String(player?.timeline().position || 0) }
 input('seek-position').oninput = () => { controls(); input('seek-position').setAttribute('aria-valuetext', durationLabel(Number(input('seek-position').value))) }
 input('seek-position').onchange = () => { const timeline = player?.timeline(); if (canSeek(timeline, currentChannel?.mediaKind === 'live', state)) seekBy(Number(input('seek-position').value) - timeline.position) }
-$('player-surface').onclick = () => { controls(); if (!$('track-menu').hidden) button('tracks-close').focus(); else button('stop').focus() }
+$('live-guide').onclick = () => {
+  if (!activeSource || currentChannel?.mediaKind !== 'live' || __TV_TARGET__ === 'tizen') return
+  cancelZap(); scrub.hide(); clearTimeout(controlsTimer)
+  guidePreview = true; playbackReturn = 'schedule'; openSchedule()
+}
+$('player-surface').onclick = () => {
+  if (guidePreview) { returnToPlayback(); return }
+  controls(); if (!$('track-menu').hidden) button('tracks-close').focus(); else button('stop').focus()
+}
 $('about-open').onclick = () => { previousScreen = screen; show('about') }
 $('about-back').onclick = () => show(previousScreen)
 $('stay').onclick = () => show('setup')
@@ -849,7 +918,7 @@ function back() {
   else if (screen === 'resume') { pendingChannel = undefined; show(playbackReturn) }
   else if (screen === 'detail') returnFromDetails()
   else if (screen === 'programme') returnFromProgramme()
-  else if (screen === 'schedule') goHome()
+  else if (screen === 'schedule') guidePreview ? returnToPlayback() : goHome()
   else if (screen === 'about') show(previousScreen)
   else if (screen === 'layout') { show('settings'); button('settings-home').focus() }
   else if (screen === 'visibility') { show('settings'); button('settings-categories').focus() }
@@ -867,6 +936,8 @@ function back() {
   else if (screen === 'catalog') show('exit')
   else if (screen === 'exit') activeSource ? goHome() : show('setup')
   else if (loading) { cancelLoad(); notice('Loading cancelled.'); button('connect').focus() }
+  else if (screen === 'setup' && !$('setup-tools').hidden) { button('setup-more').click(); button('setup-more').focus() }
+  else if (screen === 'setup' && !$('source-advanced').hidden) { expandSource(false); button('source-advanced-toggle').focus() }
   else show('exit')
 }
 document.addEventListener('keydown', event => {
@@ -910,6 +981,7 @@ document.addEventListener('keydown', event => {
   }
   if (active instanceof HTMLSelectElement && nativeSelectOpen) { if (action === 'back') nativeSelectOpen = false; return }
   if (action === 'back') { event.preventDefault(); back(); return }
+  if (action === 'down' && screen === 'schedule' && active?.closest('#tv-nav')) { event.preventDefault(); button('schedule-category').focus(); return }
   if (active === input('subtitle-url') && ['left', 'right'].includes(action)) return
   if (screen === 'catalog' && active?.closest('#channels')) {
     const items = [...$('channels').querySelectorAll<HTMLElement>('button')], index = items.indexOf(active as HTMLElement), boxes = items.map(item => item.getBoundingClientRect())
@@ -922,6 +994,14 @@ document.addEventListener('keydown', event => {
   if (screen === 'detail' && active?.closest('#episode-grid')) {
     const direction = action === 'channel-down' ? 'down' : action === 'channel-up' ? 'up' : action
     const items = [...$('episode-grid').querySelectorAll<HTMLElement>('button')], index = items.indexOf(active as HTMLElement)
+    if (direction === 'left' || direction === 'right') {
+      event.preventDefault()
+      const step = (direction === 'right' ? 1 : -1) * (document.documentElement.dir === 'rtl' ? -1 : 1)
+      const item = items[index + step]
+      if (item) { item.focus({ preventScroll: true }); item.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }
+      else changeEpisodePage(episodePage + step, step > 0 ? 'down' : 'up')
+      return
+    }
     if ((direction === 'up' || direction === 'down') && (action.startsWith('channel-') || index === (direction === 'down' ? items.length - 1 : 0))) {
       if (changeEpisodePage(episodePage + (direction === 'down' ? 1 : -1), direction)) { event.preventDefault(); return }
     }
@@ -1023,7 +1103,7 @@ bindLifecycle(document, window, () => {
   if (replayLoading) { replayLoading.abort(); replayLoading = undefined; button('programme-replay').disabled = false; $('programme-note').textContent = 'Replay preparation stopped. Select Watch replay to try again.' }
   if (screen === 'backup') { backups.close(); notice('Backup fields were cleared while the app was away.') }
   if (screen === 'reset' && !resetFlow.locked) { resetFlow.close(); show(resetReturn) }
-  if (screen === 'playback') { stopWatching(); notice('Playback stopped while the app was away. Select a stream to continue.') }
+  if (screen === 'playback' || guidePreview) { stopWatching(); notice('Playback stopped while the app was away. Select a stream to continue.') }
   else if (interrupted) notice('Loading stopped while the app was away. Select the source or category again to continue.')
 }, () => {
   downloads.foreground()
@@ -1269,6 +1349,7 @@ function saveBrowseChoice() {
   try { library?.setBrowseChoice(view, choice) } catch (error) { notice((error as Error).message) }
 }
 function browseLayout(title: string) {
+  featureTitle()
   select('sort-order').options[0].textContent = tr(libraryView === 'watchlist' ? 'Recently saved' : 'Provider order')
   document.documentElement.dataset.browse = browseView
   cancelHomeRows(); hero.sync()
@@ -1289,6 +1370,11 @@ function browseLayout(title: string) {
 }
 function syncNav() {
   for (const element of Array.from($('tv-nav').querySelectorAll('button'))) {
+    if (element.classList.contains('utility')) {
+      element.dataset.label = element.textContent?.trim() || ''
+      element.setAttribute('aria-label', element.dataset.label)
+    }
+    if (element.hasAttribute('aria-pressed')) element.setAttribute('aria-pressed', String(screen === 'catalog' && element.id === `view-${libraryView}`))
     const selected = screen === 'downloads' ? element.id === 'nav-downloads' : ['settings', 'updates', 'layout', 'visibility'].includes(screen) ? element.id === 'nav-settings' : element.id === `nav-${browseView}` && libraryView === 'all'
     if (selected) element.setAttribute('aria-current', 'page'); else element.removeAttribute('aria-current')
   }
@@ -1481,6 +1567,7 @@ async function openTitle(channel: Channel, versions?: Channel[], navigation: 'ne
   const cached = titlePreviews?.read(channel)
   detailInfo = cached || basicDetails(channel); episodePage = 0; select('detail-season').replaceChildren()
   renderDetails(); show('detail'); button('detail-play').focus()
+  const initialRevision = browseInputRevision
   const controller = new AbortController(); detailLoading = controller
   $('detail-status').textContent = 'Loading details…'; $('detail-retry').hidden = true
   try {
@@ -1488,6 +1575,9 @@ async function openTitle(channel: Channel, versions?: Channel[], navigation: 'ne
     if (detailLoading !== controller) return false
     if (!cached || channel.mediaKind !== 'movie') titlePreviews?.remember(result)
     detailLoading = undefined; detailInfo = result; renderDetails(); $('detail-status').textContent = ''
+    // When episodes are fetched asynchronously Play is initially disabled.
+    // Only move focus after loading if the viewer hasn't already navigated.
+    if (screen === 'detail' && initialRevision === browseInputRevision && document.activeElement === button('detail-back') && !button('detail-play').disabled) button('detail-play').focus()
   } catch (error) { if (detailLoading === controller) { $('detail-status').textContent = (error as Error).message; $('detail-retry').hidden = false } }
   finally { if (detailLoading === controller) { detailLoading = undefined; renderEpisodes() } }
   if (generation !== detailGeneration || screen !== 'detail') return false
@@ -1606,7 +1696,19 @@ for (const kind of ['live', 'movie', 'series', 'search'] as const) {
   $(`nav-${kind}`).onclick = () => kind === 'live' ? openSchedule() : void browse(kind)
   if (kind !== 'search') $(`home-${kind}`).onclick = () => kind === 'live' ? openSchedule() : void browse(kind)
 }
-$('source-advanced-toggle').onclick = () => { const expanded = $('source-advanced').hidden; $('source-advanced').hidden = !expanded; button('source-advanced-toggle').setAttribute('aria-expanded', String(expanded)); if (expanded) input('guide-url').focus() }
+function expandSource(expanded: boolean) {
+  $('source-advanced').hidden = !expanded
+  button('source-advanced-toggle').setAttribute('aria-expanded', String(expanded))
+}
+$('source-advanced-toggle').onclick = () => {
+  expandSource(!!$('source-advanced').hidden)
+  if (!$('source-advanced').hidden) input('source-name').focus()
+}
+$('setup-more').onclick = () => {
+  $('setup-tools').hidden = !$('setup-tools').hidden
+  button('setup-more').setAttribute('aria-expanded', String(!$('setup-tools').hidden))
+  if (!$('setup-tools').hidden) button('setup-backup').focus()
+}
 async function showAccount() {
   show('account'); $('account-values').replaceChildren(); $('account-status').textContent = ''
   if (activeSource?.kind !== 'xtream') { $('account-status').textContent = 'Account status is available for Xtream accounts. Playlist and direct-stream access is managed by your provider.'; button('account-retry').hidden = true; return }
@@ -1788,6 +1890,7 @@ async function applyInterfaceLanguage() {
   try {
     if (!await setInterfaceLanguage(requested)) return
     translateStatic()
+    syncNav(); syncSigninCopy()
     syncContentLanguages()
     for (const id of ['pref-accent', 'profile-accent', 'source-accent']) for (const option of select(id).options) option.text = tr(option.value ? option.value[0].toUpperCase() + option.value.slice(1) : 'App default')
     syncAccent()
@@ -1887,8 +1990,15 @@ document.documentElement.setAttribute('data-app-ready', 'true')
 window.dispatchEvent(new Event('lanternfin-ready'))
 
 $('settings-home-sync').onclick = () => openTVHomeSignin(__TV_TARGET__)
+function syncSigninCopy() {
+  const connected = homeEnabled()
+  $('setup').querySelector<HTMLElement>('.eyebrow')!.hidden = connected
+  button('phone-setup').textContent = tr(connected ? 'Connected to Home' : 'Sign in with Home')
+  $('setup-title').textContent = tr(connected ? 'Lanternfin Home' : 'Sign in on your TV')
+  $('setup-message').textContent = tr(connected ? 'Shared accounts and watch progress' : 'Scan a QR code with your phone to connect to your Home library.')
+}
 async function refreshSharedHome() {
-  if (homeEnabled()) button('phone-setup').textContent = 'Connected to Home'
+  syncSigninCopy()
   try { await syncTVHomeSources(); renderProfiles(); library?.syncHomeProgress() } catch { /* Existing sources remain available offline. */ }
 }
 void refreshSharedHome()

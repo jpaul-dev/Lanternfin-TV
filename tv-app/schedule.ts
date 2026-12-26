@@ -41,7 +41,14 @@ export function scheduleCells(items: Programme[], from: number, to: number): Cel
 /** A bounded, remote-first channel/time grid. Only the visible channel page requests EPG. */
 export function scheduleUI(root: HTMLElement, options: Options) {
   root.innerHTML = `<div class="schedule-heading"><div><p class="eyebrow">LIVE TV</p><h1>TV Guide</h1></div><div class="schedule-toolbar"><button id="schedule-category">All channels</button><button id="schedule-now">Now</button><button id="schedule-more">More</button></div></div>
-    <div id="schedule-summary"><p id="schedule-meta"></p><h2 id="schedule-title"></h2><p id="schedule-description"></p></div>
+    <div id="schedule-summary">
+      <div id="schedule-preview" aria-hidden="true"><img id="schedule-logo" hidden alt="" referrerpolicy="no-referrer"><span id="schedule-initials"></span><span id="schedule-playing" hidden></span></div>
+      <div class="schedule-programme">
+        <p id="schedule-meta"></p><h2 id="schedule-title"></h2>
+        <progress id="schedule-progress" hidden aria-labelledby="schedule-title"></progress>
+        <p id="schedule-description"></p><p id="schedule-next" hidden></p>
+      </div>
+    </div>
     <div id="schedule-board"><div class="schedule-times"><span id="schedule-date"></span><div id="schedule-hours"></div></div><div id="schedule-rows" aria-label="Channels and programmes"></div></div>
     <div class="schedule-bottom"><span id="schedule-status" role="status"></span><span>↑ ↓ Channels · ← → Schedule · Numbers Jump · OK Watch / details · Back Controls</span></div>
     <div id="schedule-number" role="status" hidden></div>
@@ -70,6 +77,9 @@ export function scheduleUI(root: HTMLElement, options: Options) {
   const cellIndex = (row = selectedRow()) => Math.max(0, row?.cells.findIndex(cell => cell.start <= anchor && cell.stop > anchor) ?? 0)
   const selection = () => el('rows').querySelector<HTMLElement>(`[data-row="${selected}"] [data-cell="${channelColumn ? -1 : cellIndex()}"]`)
   const focusSelection = () => focus(selection() || btn('category'))
+  const logo = el('logo') as HTMLImageElement
+  logo.onerror = () => { logo.hidden = true; el('initials').hidden = false }
+  logo.onload = () => { if (logo.naturalWidth) { logo.hidden = false; el('initials').hidden = true } }
   function cancelNumber() { clearTimeout(digitTimer); digitTimer = undefined; digits = ''; el('number').hidden = true; el('number').textContent = '' }
   function jumpNumber() {
     const number = Number(digits); cancelNumber()
@@ -85,6 +95,19 @@ export function scheduleUI(root: HTMLElement, options: Options) {
     el('title').textContent = programme?.title || (row?.pending ? tr('Loading guide…') : row ? tr(row.failed ? 'Guide unavailable' : 'No programme information') : tr(loadingChannels ? 'Loading channels…' : 'Choose a channel category'))
     el('description').textContent = programme?.description || (row ? tr('Press OK to watch this channel. Programme information depends on your provider.') : tr('Open Categories to choose channels, or use the channel list to search.'))
     const now = Date.now()
+    const progress = el('progress') as HTMLProgressElement
+    progress.hidden = !programme || now < programme.start || now >= programme.stop
+    if (programme && !progress.hidden) { progress.max = programme.stop - programme.start; progress.value = now - programme.start }
+    const next = row?.cells[cellIndex() + 1]?.programme
+    el('next').hidden = !next
+    el('next').textContent = next ? `${tr('Up next')}  ·  ${clock(next.start)}   ${next.title}` : ''
+    const name = row?.channel.name || tr('Live TV')
+    el('initials').textContent = name.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase()
+    const artwork = row?.channel.logo || ''
+    if ((logo.getAttribute('src') || '') !== artwork) {
+      logo.hidden = true; el('initials').hidden = false
+      if (artwork) logo.src = artwork; else logo.removeAttribute('src')
+    }
     for (const node of el('rows').querySelectorAll<HTMLElement>('[data-start]')) node.classList.toggle('on-now', Number(node.dataset.start) <= now && Number(node.dataset.stop) > now)
     for (const line of el('rows').querySelectorAll<HTMLElement>('.schedule-now-line')) { line.hidden = now < from || now >= from + span; line.style.left = `${(now - from) / span * 100}%` }
   }
@@ -101,7 +124,13 @@ export function scheduleUI(root: HTMLElement, options: Options) {
     const node = document.createElement('div'); node.className = 'schedule-row'; node.dataset.row = String(index)
     const channel = document.createElement('button'); channel.className = 'schedule-channel'; channel.dataset.cell = '-1'
     const number = document.createElement('small'); number.textContent = String(index + 1)
-    const name = document.createElement('span'); name.textContent = row.channel.name; name.dir = 'auto'; channel.append(number, name)
+    channel.append(number)
+    if (row.channel.logo) {
+      const image = document.createElement('img')
+      image.alt = ''; image.referrerPolicy = 'no-referrer'; image.onerror = () => { image.hidden = true }
+      image.src = row.channel.logo; channel.append(image)
+    }
+    const name = document.createElement('span'); name.textContent = row.channel.name; name.dir = 'auto'; channel.append(name)
     channel.setAttribute('aria-label', `${index + 1}. ${row.channel.name}. ${tr('Watch')}`)
     channel.onclick = () => { selected = index; channelColumn = true; options.watch(row.channel, channels) }; node.append(channel)
     const timeline = document.createElement('div'); timeline.className = 'schedule-timeline'; timeline.setAttribute('aria-busy', String(row.pending))
@@ -125,7 +154,7 @@ export function scheduleUI(root: HTMLElement, options: Options) {
   function measure() {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 20
     const height = el('rows').getBoundingClientRect().height
-    count = Math.max(2, Math.min(8, Math.floor((height || rem * 19) / (rem * 2.8))))
+    count = height ? Math.max(2, Math.min(8, Math.floor(height / (rem * 2.25)))) : 6
     span = root.clientWidth && root.clientWidth / rem < 36 ? 3 * HALF_HOUR : 4 * HALF_HOUR
   }
   function cancelGuide() { version++; controller?.abort(); controller = undefined }
@@ -227,6 +256,7 @@ export function scheduleUI(root: HTMLElement, options: Options) {
     const inRows = !!target.closest('#schedule-rows'), toolbar = [btn('category'), btn('now'), btn('more')]
     if (action === 'back') { event.preventDefault(); event.stopPropagation(); if (inRows) focus(btn('category')); else options.back(); return }
     if (!inRows) {
+      if (action === 'up') { event.preventDefault(); event.stopPropagation(); options.sidebar(); return }
       if (action === 'down') { event.preventDefault(); event.stopPropagation(); focusSelection() }
       else if (action === 'left' || action === 'right') {
         event.preventDefault(); event.stopPropagation(); const step = (action === 'left' ? -1 : 1) * (document.documentElement.dir === 'rtl' ? -1 : 1), next = toolbar.indexOf(target as HTMLButtonElement) + step

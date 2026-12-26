@@ -1,4 +1,12 @@
 {
+  "Sign in on your TV": "टीवी पर साइन इन करें",
+  "Scan a QR code with your phone to connect to your Home library.": "अपनी Home लाइब्रेरी से जुड़ने के लिए फ़ोन से QR कोड स्कैन करें।",
+  "Sign in with Home": "Home से साइन इन करें",
+  "More options": "और विकल्प",
+  "Add a source manually": "खुद स्रोत जोड़ें",
+  "Use your own playlist or account. No channels are included.": "अपनी प्लेलिस्ट या खाते का इस्तेमाल करें। कोई चैनल शामिल नहीं है।",
+  "Name, color & guide": "नाम, रंग और गाइड",
+  "Connected to Home": "Home से जुड़ा है",
   "Manage your source": "अपने स्रोत का प्रबंधन करें",
   "Home screen": "होम स्क्रीन",
   "Choose and reorder your rows": "पंक्तियाँ चुनें और उनका क्रम बदलें",

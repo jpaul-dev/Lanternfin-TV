@@ -16,27 +16,32 @@
   <div id="startup-status" role="alert" hidden></div>
   <div id="player-surface" hidden><div id="external-subtitles" class="external-subtitles" dir="auto" hidden></div></div>
   <main id="app">
-    <nav id="tv-nav" aria-label="Main navigation" hidden>
+    <nav id="tv-nav" class="top-nav" aria-label="Main navigation" hidden>
       <img class="nav-logo" src="icon.png" alt="Lanternfin TV">
+      <time id="nav-clock"></time>
       <button id="nav-home" aria-current="page"><span aria-hidden="true">⌂</span>Home</button>
       <button id="nav-live"><span aria-hidden="true">▣</span>Live TV</button>
       <button id="nav-movie"><span aria-hidden="true">▷</span>Movies</button>
       <button id="nav-series"><span aria-hidden="true">▤</span>Series</button>
-      <button id="nav-search"><span aria-hidden="true">⌕</span>Search</button>
+      <button class="utility" id="nav-search"><span aria-hidden="true">⌕</span>Search</button>
       <div class="nav-divider"></div>
-      <button id="view-favorites" aria-pressed="false"><span aria-hidden="true">☆</span>Favorites</button>
-      <button id="view-watchlist" aria-pressed="false"><span aria-hidden="true">▱</span>Watchlist</button>
-      <button id="view-recent" aria-pressed="false"><span aria-hidden="true">◷</span>Recent</button>
-      <button id="nav-downloads"><span aria-hidden="true">↓</span>Downloads</button>
-      <button id="nav-settings"><span aria-hidden="true">⚙</span>Settings</button>
+      <button class="utility" id="view-favorites" aria-pressed="false"><span aria-hidden="true">☆</span>Favorites</button>
+      <button class="utility" id="view-watchlist" aria-pressed="false"><span aria-hidden="true">▱</span>Watchlist</button>
+      <button class="utility" id="view-recent" aria-pressed="false"><span aria-hidden="true">◷</span>Recent</button>
+      <button class="utility" id="nav-downloads"><span aria-hidden="true">↓</span>Downloads</button>
+      <button class="utility" id="nav-settings"><span aria-hidden="true">⚙</span>Settings</button>
     </nav>
     <header><div class="brand"><img src="icon.png" alt="" width="56" height="56"><span>Lanternfin <b>TV</b></span></div><span id="platform" class="badge">TV development build</span></header>
     <section id="setup" class="panel">
-      <div class="intro"><p class="eyebrow">YOUR STREAMS. YOUR SCREEN.</p><h1>Settle in.</h1><p>Connect your own playlist and watch directly on your TV.</p><p class="muted">No casting device needed. No channels are included.</p><div id="saved-sources" hidden><h2>Your saved sources</h2><div id="profile-list"></div><button id="profile-new" type="button">Add another source</button></div><button id="setup-backup" type="button" class="subtle">Backup and restore</button><button id="setup-downloads" type="button" class="subtle">Downloads</button><button id="setup-diagnostics" type="button" class="subtle">Device &amp; playback diagnostics</button><button id="setup-reset-app" type="button" class="subtle">Reset app data</button></div>
-      <div class="actions"><button id="phone-setup" class="primary">Sign in with Home</button></div>
+      <div class="intro"><p class="eyebrow">LANTERNFIN HOME</p><h1 id="setup-title">Sign in on your TV</h1><p id="setup-message">Scan a QR code with your phone to connect to your Home library.</p>
+        <div class="actions"><button id="phone-setup" class="primary">Sign in with Home</button></div>
+        <div id="saved-sources" hidden><h2>Your saved sources</h2><div id="profile-list"></div><button id="profile-new" type="button">Add another source</button></div>
+        <button id="setup-more" type="button" class="subtle" aria-expanded="false" aria-controls="setup-tools">More options</button>
+        <div id="setup-tools" hidden><button id="setup-backup" type="button" class="subtle">Backup and restore</button><button id="setup-downloads" type="button" class="subtle">Downloads</button><button id="setup-diagnostics" type="button" class="subtle">Device &amp; playback diagnostics</button><button id="setup-reset-app" type="button" class="subtle">Reset app data</button></div>
+      </div>
+
       <form id="source-form" autocomplete="off">
-        <label for="source-name">Source name <span class="hint">(optional)</span></label><input id="source-name" type="text" placeholder="My TV library" autocomplete="off" maxlength="80">
-        <label for="profile-accent">Source accent color</label><select id="profile-accent" aria-describedby="profile-accent-help"></select><p id="profile-accent-help" class="hint">Overrides the app color while this source is open. Saved only with Remember this source.</p>
+        <h2>Add a source manually</h2><p class="hint">Use your own playlist or account. No channels are included.</p>
         <label for="source-kind">Source type</label>
         <select id="source-kind"><option value="playlist">M3U playlist</option><option value="xtream">Xtream account</option><option value="direct">Direct stream</option></select>
         <label id="url-label" for="source-url">Playlist address</label>
@@ -45,16 +50,24 @@
           <label for="username">Username</label><input id="username" type="text" autocomplete="off" spellcheck="false" maxlength="1024">
           <label for="password">Password</label><input id="password" type="password" autocomplete="off" maxlength="1024">
         </div>
-        <button id="source-advanced-toggle" type="button" class="subtle" aria-expanded="false" aria-controls="source-advanced">Guide options</button><div id="source-advanced" hidden><label for="guide-url">XMLTV guide address <span class="hint">(optional)</span></label><input id="guide-url" type="text" inputmode="url" spellcheck="false" autocomplete="off" maxlength="8192" placeholder="https://your-provider.example/guide.xml.gz"><p class="hint">Overrides the built-in guide for this source. Channel IDs or names must match your playlist. Saved only with Remember this source.</p><label for="guide-offset">Guide timing correction</label><select id="guide-offset" aria-describedby="guide-offset-help"></select><p id="guide-offset-help" class="hint">Shift this source’s programme schedule if listings are early or late. Positive values move programmes later. Playlist channel shifts are added. Archive URLs keep the original provider time. Automatic estimates XMLTV guides without time zones; check the result in Settings against a known broadcast.</p></div>
+        <button id="source-advanced-toggle" type="button" class="subtle" aria-expanded="false" aria-controls="source-advanced">Name, color &amp; guide</button>
+        <div id="source-advanced" hidden>
+        <label for="source-name">Source name <span class="hint">(optional)</span></label><input id="source-name" type="text" placeholder="My TV library" autocomplete="off" maxlength="80">
+        <label for="profile-accent">Source accent color</label><select id="profile-accent" aria-describedby="profile-accent-help"></select><p id="profile-accent-help" class="hint">Overrides the app color while this source is open. Saved only with Remember this source.</p>
+        <label for="guide-url">XMLTV guide address <span class="hint">(optional)</span></label><input id="guide-url" type="text" inputmode="url" spellcheck="false" autocomplete="off" maxlength="8192" placeholder="https://your-provider.example/guide.xml.gz"><p class="hint">Overrides the built-in guide for this source. Channel IDs or names must match your playlist. Saved only with Remember this source.</p><label for="guide-offset">Guide timing correction</label><select id="guide-offset" aria-describedby="guide-offset-help"></select><p id="guide-offset-help" class="hint">Shift this source’s programme schedule if listings are early or late. Positive values move programmes later. Playlist channel shifts are added. Archive URLs keep the original provider time. Automatic estimates XMLTV guides without time zones; check the result in Settings against a known broadcast.</p></div>
         <label class="check"><input id="remember" type="checkbox">Remember this source on this TV</label>
+        <div id="cache-options" hidden>
         <label id="keep-library-field" class="check" hidden><input id="keep-library" type="checkbox" disabled>Keep the catalog for faster startup</label><p class="hint">Saved catalogs include titles and artwork addresses, expire after six hours, and can be cleared in Settings.</p>
         <p id="playlist-cache-help" class="hint">A saved M3U catalog also includes stream and guide addresses, required headers and any playback keys. These may contain access tokens and are not encrypted on this TV. Enable catalog saving only on a TV you trust. Refresh reloads current access details; saving the catalog does not download video.</p>
+        </div>
         <p class="hint">Save this source, favorites, and viewing progress. Saved addresses and passwords are not encrypted; leave this off on a shared TV.</p>
         <div class="actions"><button id="connect" class="primary" type="submit">Open my streams</button><button id="cancel-load" type="button" hidden>Cancel</button><button id="return-catalog" type="button" hidden>Back to my streams</button><button id="forget" type="button" hidden>Forget all saved sources</button></div>
       </form>
     </section>
     <section id="catalog" hidden>
-      <div class="heading"><div><p id="section-kicker" class="eyebrow">YOUR LIBRARY</p><h1 id="section-title">Home</h1></div><div class="actions"><button id="open-schedule" hidden>TV Guide</button><button id="view-all" aria-pressed="true">All streams</button><button id="refresh-catalog">Refresh</button><button id="change-source">Change source</button></div></div>
+      <div class="heading">
+        <img id="browse-art" referrerpolicy="no-referrer" alt="" hidden>
+        <div class="browse-title"><p id="section-kicker" class="eyebrow">YOUR LIBRARY</p><h1 id="section-title">Home</h1><div id="browse-feature" hidden><h2 id="browse-feature-title" dir="auto"></h2><p id="browse-feature-meta"></p><p id="browse-feature-plot" dir="auto"></p></div></div><div class="actions"><button id="open-schedule" hidden>TV Guide</button><button id="view-all" aria-pressed="true">All streams</button><button id="refresh-catalog">Refresh</button><button id="change-source">Change source</button></div></div>
       <div id="library-loading" class="library-loading" hidden><span id="index-status" role="status"></span><button id="index-toggle">Pause loading</button><p id="index-message"></p></div>
       <div id="home-content">
         <section class="hero"><img id="hero-art" alt="" hidden><div class="hero-shade"></div><div class="hero-copy"><p id="hero-kicker" class="eyebrow">MAKE YOURSELF AT HOME</p><h2 id="hero-title">Your evening starts here.</h2><p id="hero-meta">Live television, movies, and series. All in one place.</p><p id="hero-description" hidden></p><progress id="hero-progress" aria-label="Viewing progress" hidden></progress><button id="hero-play" class="primary">Browse Live TV</button></div></section>
@@ -217,7 +230,7 @@
     <section id="programme" class="info-panel" hidden><p class="eyebrow">PROGRAMME GUIDE</p><h1 id="programme-title"></h1><p id="programme-meta" class="muted"></p><p id="programme-description" tabindex="0"></p><div class="actions"><button id="programme-replay" class="primary" hidden>Watch replay</button><button id="programme-live">Watch live channel</button><button id="programme-back">Back to guide</button></div><div id="replay-options" class="replay-options" hidden><label for="replay-format">Archive format<select id="replay-format"><option value="hls">HLS</option><option value="ts">MPEG-TS</option><option value="legacy">Legacy provider</option></select></label><label for="replay-clock">Provider clock<select id="replay-clock"><option value="provider">Reported by provider</option></select></label></div><p id="programme-note" class="hint" role="status"></p></section>
     <section id="playback" hidden>
       <div id="zap-number" role="status" hidden></div>
-      <div id="controls" class="play-controls"><div class="playing-heading"><img id="playing-logo" alt="" referrerpolicy="no-referrer" hidden><div><p id="playback-kind" class="eyebrow">NOW WATCHING</p><h1 id="playing-title"></h1></div></div><p id="player-status" role="status"></p><div id="seek-controls" hidden><label for="seek-position" class="sr-only">Playback position</label><input id="seek-position" type="range" min="0" max="100" step="1" value="0" aria-valuetext="0:00"></div><div class="playback-times"><p id="playback-time" class="hint"></p><p id="playback-remaining" class="hint"></p></div><p id="episode-context-note" class="hint" role="status"></p><div id="playback-guide" hidden><h2 id="playing-programme"></h2><progress id="playing-programme-progress" aria-label="Programme progress"></progress><p id="playing-next" class="hint"></p></div><div class="actions playback-primary"><button id="channel-previous" hidden>Previous channel</button><button id="channel-next" hidden>Next channel</button><button id="play-series" hidden>Series details</button><button id="play-next" hidden>Next episode</button><button id="cancel-next" hidden>Cancel next episode</button><button id="toggle" class="primary">Pause</button><button id="rewind">Back 10 seconds</button><button id="forward">Forward 10 seconds</button></div><div class="actions playback-secondary"><button id="favorite" aria-pressed="false">☆ Add favorite</button><button id="retry" hidden>Retry stream</button><button id="tracks-open">Playback settings</button><button id="hide-controls">Hide controls</button><button id="stop">Back to streams</button></div><p class="hint">Left / right seek movies · Up / down or OK show controls · Channel +/− or numbers switch live channels · Back returns.</p></div>
+      <div id="controls" class="play-controls"><div class="playing-heading"><img id="playing-logo" alt="" referrerpolicy="no-referrer" hidden><div><p id="playback-kind" class="eyebrow">NOW WATCHING</p><h1 id="playing-title"></h1></div></div><p id="player-status" role="status"></p><div id="seek-controls" hidden><label for="seek-position" class="sr-only">Playback position</label><input id="seek-position" type="range" min="0" max="100" step="1" value="0" aria-valuetext="0:00"></div><div class="playback-times"><p id="playback-time" class="hint"></p><p id="playback-remaining" class="hint"></p></div><p id="episode-context-note" class="hint" role="status"></p><div id="playback-guide" hidden><h2 id="playing-programme"></h2><progress id="playing-programme-progress" aria-label="Programme progress"></progress><p id="playing-next" class="hint"></p></div><div class="actions playback-primary"><button id="live-guide" hidden>TV Guide</button><button id="channel-previous" hidden>Previous channel</button><button id="channel-next" hidden>Next channel</button><button id="play-series" hidden>Series details</button><button id="play-next" hidden>Next episode</button><button id="cancel-next" hidden>Cancel next episode</button><button id="toggle" class="primary">Pause</button><button id="rewind">Back 10 seconds</button><button id="forward">Forward 10 seconds</button></div><div class="actions playback-secondary"><button id="favorite" aria-pressed="false">☆ Add favorite</button><button id="retry" hidden>Retry stream</button><button id="tracks-open">Playback settings</button><button id="hide-controls">Hide controls</button><button id="stop">Back to streams</button></div><p class="hint">Left / right seek movies · Up / down or OK show controls · Channel +/− or numbers switch live channels · Back returns.</p></div>
     </section>
     <div id="playback-busy" role="status" hidden><span aria-hidden="true"></span>Buffering…</div>
     <div id="scrub-osd" class="scrub-osd" hidden><div class="scrub-times"><span data-scrub-position></span><strong data-scrub-delta></strong><span data-scrub-remaining></span></div><progress aria-label="Playback progress"></progress></div>

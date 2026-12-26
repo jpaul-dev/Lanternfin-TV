@@ -1,4 +1,12 @@
 {
+  "Sign in on your TV": "テレビでログイン",
+  "Scan a QR code with your phone to connect to your Home library.": "スマートフォンで QR コードを読み取り、Home ライブラリに接続します。",
+  "Sign in with Home": "Home でログイン",
+  "More options": "その他のオプション",
+  "Add a source manually": "手動でソースを追加",
+  "Use your own playlist or account. No channels are included.": "ご自身のプレイリストまたはアカウントを使用してください。チャンネルは含まれていません。",
+  "Name, color & guide": "名前、色、番組表",
+  "Connected to Home": "Home に接続済み",
   "Manage your source": "ソースを管理",
   "Home screen": "ホーム画面",
   "Choose and reorder your rows": "表示する行と順序を選択",
