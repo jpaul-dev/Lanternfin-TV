@@ -432,7 +432,11 @@ function applySession(refs: RemoteRefs, session: CastSession): void {
   refs.footerOpen.textContent = "Browse library"
   refs.footerOpen.title = "Browse on this phone while staying connected to the TV"
   if (session.contentHref) {
-    refs.footerOpen.textContent = t("cast.pill.openContent", { title: session.title || t("common.untitled") })
+    refs.footerOpen.textContent = t("list.menu.open")
+    refs.footerOpen.title = t("cast.pill.openContent", { title: session.title || t("common.untitled") })
+    refs.footerOpen.setAttribute("aria-label", refs.footerOpen.title)
+  } else {
+    refs.footerOpen.removeAttribute("aria-label")
   }
 }
 

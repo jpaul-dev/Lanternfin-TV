@@ -247,6 +247,12 @@ describe("cast remote dialog", () => {
     expect(role("prev").getAttribute("aria-label")).toBe("cast.remote.previousChannel (P)")
   })
 
+  it("keeps the full title in the accessible name instead of expanding the footer", () => {
+    const open = role<HTMLButtonElement>("footer-open")
+    expect(open.textContent).toBe("list.menu.open")
+    expect(open.getAttribute("aria-label")).toBe("cast.pill.openContent")
+  })
+
   it("adapts the footer actions for short viewports", () => {
     const footer = role("footer-stop").parentElement!
     expect(footer.className).toContain("short-viewport:flex-row")

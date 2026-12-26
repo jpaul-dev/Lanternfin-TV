@@ -8,3 +8,12 @@
 #lf-tv-signin [data-qr] svg{display:block;margin:12px auto;background:white;width:38vh;max-width:min(100%,410px);height:auto;shape-rendering:crispEdges}
 #lf-tv-signin button,#lf-tv-signin input{border:1px solid #688372;color:inherit;background:#303d5c;border-radius:9px;padding:8px 12px;font:inherit;margin:4px}
 #lf-tv-signin input{width:85%;background:#101527}#lf-tv-signin :focus{outline:3px solid #59dbc3;outline-offset:2px}
+
+#lanternfin-home-dialog .home-heading {display:flex;gap:1rem;align-items:center;justify-content:space-between}
+#lanternfin-home-dialog .home-heading small {font-weight:600;letter-spacing:.1em;color:#8ae9d6}
+#lanternfin-home-dialog [data-close] {width:44px;height:44px;display:grid;place-items:center;margin:0;padding:0;border:0;border-radius:50%;font-size:1.5rem}
+#lanternfin-home-dialog :is(summary,button) {cursor:pointer}
+#lanternfin-home-dialog :is([data-address],[data-device]) {overflow-wrap:anywhere}
+#lanternfin-home-dialog [data-connect] {width:100%;font-weight:650}
+#lanternfin-home-dialog h2 {font-weight:600;letter-spacing:-.025em}
+#lanternfin-home-dialog details {font-size:.875em;color:#a9b9d5}
