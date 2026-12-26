@@ -15,13 +15,15 @@ const words = value => new Set((fold(value).match(/[\p{L}]{4,}/gu) || []).filter
 const yearOf = value => text(value).match(/\b(?:18|19|20)\d{2}\b/)?.[0] || ''
 
 export const markedYear = name => name.match(/[([]\s*((?:18|19|20)\d{2})\s*[)\]]/)?.[1] || ''
+import { markedAdult } from "../shared/content-rating.mjs"
+
 export function titleFromProvider(kind, raw, categories = new Map()) {
   if (!raw || typeof raw !== 'object') return
   const id = String((kind === 'series' ? raw.series_id : raw.stream_id) ?? raw.id ?? '')
   const name = text(raw.name || raw.title)
   if (!/^[1-9]\d{0,14}$/.test(id) || !name) return
   const ids = [...new Set([raw.category_id, ...(Array.isArray(raw.category_ids) ? raw.category_ids : [])].filter(v => v != null).map(String))]
-  return {id,kind,name,...descriptiveFields(raw,name), categoryIds:ids,
+  return {id,kind,name,...(markedAdult(raw) || ids.some(id => categories.adultIds?.has(id)) ? {isAdult:true} : {}),...descriptiveFields(raw,name), categoryIds:ids,
     categories:[...new Set([text(raw.category_name),...ids.map(id=>categories.get(id))].filter(Boolean))]}
 }
 export function descriptiveFields(raw,name) {
@@ -91,7 +93,7 @@ function reasons(matches) {
 export function recommend(db,source,summary,history,hidden = {}) {
   const seen = new Set(), seeds = new Map(), lookedUp = new Map()
   const excluded = {vod:new Set(hidden.vod),series:new Set(hidden.series)}
-  const allowed = t => ![...t.categoryIds,...t.categories].some(value => excluded[t.kind]?.has(value))
+  const allowed = t => !markedAdult(t) && ![...t.categoryIds,...t.categories].some(value => excluded[t.kind]?.has(value))
   const lookup = db.prepare('SELECT data FROM titles WHERE source=? AND kind=? AND id=?')
   for (const row of history) {
     const p = row.value, kind = row.kind === 'episode' ? 'series' : 'vod'
@@ -154,7 +156,7 @@ export function recommend(db,source,summary,history,hidden = {}) {
       results.push({kind:t.kind,id:t.id,name:t.name,year:t.year,reasons:reasons(matches)})
       if (results.length === 10) break
     }
-    if (results.length) return {seed:seed.name,items:results}
+    if (results.length) return {seed:seed.name,seedId:seed.id,seedKind:seed.kind,items:results}
   }
   return {seed:null,items:[],empty:seeds.size ? 'no-matches' : 'no-history'}
 }

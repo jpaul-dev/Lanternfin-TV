@@ -7,6 +7,7 @@ import { networkInterfaces, homedir } from 'node:os'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { HomeStore } from './store.mjs'
+import { skipLookup } from './skipdb.mjs'
 import { HomeCatalog } from './catalog.mjs'
 import { TVSignIns } from './tv-signin.mjs'
 import { guardViewer, ViewerAccess } from './viewer-access.mjs'
@@ -77,6 +78,7 @@ export async function startServer(options = {}) {
   const runtimeFile = resolve(dataDir, 'running.json')
   let server
   const compatibility = new Compatibility({ dataDir, origin: () => `http://127.0.0.1:${server.address().port}`, blocked: () => ['127.0.0.1', ...localAddresses()].map(ip => `${ip}:${server.address().port}`), authorize: token => store.authorize(token), ...options.mediaTools })
+  const intros = skipLookup(dataDir)
   const catalog = new HomeCatalog(store, dataDir, () => ['127.0.0.1', ...localAddresses()].map(ip => ip + ':' + server.address().port))
   const runtime = () => ({ id: store.id, instance, pid: process.pid, port: server.address().port, hostname, discovery, addresses, control })
   async function saveRuntime() { if (!closing && options.runtime !== false) await writeFile(runtimeFile, JSON.stringify(runtime()), { mode: 0o600 }) }
@@ -87,6 +89,7 @@ export async function startServer(options = {}) {
     if (responder) await responder.shutdown().catch(() => {})
     server.closeAllConnections()
     await new Promise(done => server.close(done))
+    intros.close()
     await catalog.close()
     store.close()
     if (lock) { await lock.close(); await unlink(lockFile).catch(() => {}) }
@@ -213,6 +216,7 @@ export async function startServer(options = {}) {
           if (req.method !== 'POST') return json(res, { error:'Method not allowed.' },405)
           const data = await body(req)
           if (url.pathname === '/_home/viewers') return json(res, await profiles.create(data.name, data.pin, device.id),201)
+          if (url.pathname === '/_home/viewers/filter') return json(res, profiles.setFilter(viewer,device.id,req.headers['x-viewer-proof'],data.hideAdult))
           if (url.pathname === '/_home/viewers/unlock') return json(res, await profiles.unlock(data.id,data.pin,device.id))
           if (url.pathname === '/_home/viewers/admin') return json(res, profiles.claimAdmin(data.code,device.id))
           if (url.pathname === '/_home/viewers/edit') return json(res, await profiles.edit(data,device.id,profiles.isAdmin(device.id,data.adminToken)))
@@ -223,12 +227,13 @@ export async function startServer(options = {}) {
         checkViewer()
         const since = Number(url.searchParams.get('since') || 0)
         if (!Number.isSafeInteger(since) || since < 0) throw new Error('Invalid sync cursor.')
-        return json(res, store.snapshot(since, viewer))
+        return json(res, {...store.snapshot(since, viewer), policy: profiles.policy(viewer)})
       }
       if (url.pathname === '/_home/sync' && req.method === 'POST') {
         const data = await body(req)
         checkViewer()
         const result = store.sync(data.changes, data.since, viewer)
+        result.policy = profiles.policy(viewer)
         for (const change of data.changes) {
           if (change.key.startsWith('source/') && change.value === null && result.accepted.includes(change.op) &&
               store.db.prepare('SELECT value FROM records WHERE key=?').get(change.key)?.value === 'null') {
@@ -236,6 +241,11 @@ export async function startServer(options = {}) {
           }
         }
         return json(res, result)
+      }
+      if (url.pathname === '/_home/intro' && req.method === 'POST') {
+        checkViewer()
+        const request = await body(req)
+        return json(res, await intros.query(request))
       }
       const catalogRoute = /^\/_home\/catalog\/([a-f0-9]{16})\/(coverage|row|detail)$/.exec(url.pathname)
       if (catalogRoute) {
@@ -311,6 +321,11 @@ export async function startServer(options = {}) {
       }
       const info = await stat(file).catch(() => null)
       if (!info?.isFile()) return json(res, { error: 'Page not found. Run start with --rebuild if the web app is missing.' }, 404)
+      // Only fingerprinted build files are reusable between page loads. Never
+      // cache HTML, invitations, profile responses or household media.
+      if (/^\/_astro\/[\w.-]+\.[\w-]{8,}\.(?:js|css|woff2|svg|webp|png)$/.test(pathname)) {
+        res.setHeader('Cache-Control', 'private, max-age=31536000, immutable')
+      }
       res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream')
       if (req.method === 'HEAD') return res.end()
       if (file.endsWith('.html')) {
@@ -330,6 +345,7 @@ export async function startServer(options = {}) {
   server.headersTimeout = 15000
   async function listen(port) { await new Promise((done, reject) => { server.once('error', reject); server.listen(port, '0.0.0.0', () => { server.removeListener('error', reject); done() }) }) }
   try { await listen(options.port ?? Number(process.env.LANTERNFIN_HOME_PORT || 47820)) } catch (e) {
+    intros.close()
     await catalog.close()
     store.close()
     if (lock) { await lock.close(); await unlink(lockFile) }

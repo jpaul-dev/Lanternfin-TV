@@ -32,6 +32,8 @@ import '../styles/global.css'
           <label data-field="current">Current PIN<input name="currentPin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" required autocomplete="off"></label>
           <label data-field="new">New PIN · 4 to 8 digits<input name="newPin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="new-password"></label>
           <label data-field="remove"><input name="removePin" type="checkbox">Remove PIN</label>
+          <label data-field="access"><input name="canShowAdult" type="checkbox">Allow this profile to turn off the adult filter</label>
+          <small id="adult-note" hidden>Requires a PIN. The viewer can choose what to show in Settings → Library.</small>
           <label data-field="admin">Admin code<input name="code" required autocomplete="off" spellcheck="false"><small>Run admin.bat or ./admin.sh on the Home computer for a one-time code.</small></label>
           <p role="status" id="action-status"></p>
           <div class="viewer-actions"><button type="button" id="cancel-action">Cancel</button><button type="submit" id="save-action"></button></div>
@@ -43,7 +45,7 @@ import '../styles/global.css'
 <script>
   import { homeHosted, homeRequest } from '../scripts/lib/home-client'
   import { activeViewer, clearViewerProof, selectViewer } from '../scripts/lib/home-viewer'
-  type Viewer = { id:string; name:string; owned:boolean; locked:boolean }
+  type Viewer = { id:string; name:string; owned:boolean; locked:boolean; canShowAdult?:boolean }
   const list = document.getElementById('viewer-list')!
   const status = document.getElementById('viewer-status')!
   const form = document.querySelector<HTMLFormElement>('#new-viewer')!
@@ -61,13 +63,15 @@ import '../styles/global.css'
     action.reset(); feedback.textContent = ''; save.disabled = false
     document.getElementById('dialog-heading')!.textContent = mode === 'edit' ? 'Edit profile' : mode === 'admin' ? 'Admin access' : 'Unlock ' + viewer!.name
     save.textContent = mode === 'edit' ? 'Save changes' : mode === 'admin' ? 'Enable admin access' : 'Unlock'
-    const fields = { name: mode === 'edit', current:mode === 'unlock' || mode === 'edit' && !!viewer?.locked && !adminToken,
+    const fields = { access: mode === 'edit' && !!adminToken && viewer?.id !== 'household', name: mode === 'edit', current:mode === 'unlock' || mode === 'edit' && !!viewer?.locked && !adminToken,
       new:mode === 'edit' && viewer?.id !== 'household', remove:mode === 'edit' && !!viewer?.locked, admin: mode === 'admin' }
     for (const label of action.querySelectorAll<HTMLElement>('[data-field]')) {
       label.hidden = !fields[label.dataset.field as keyof typeof fields]
       label.querySelector('input')!.disabled = label.hidden
     }
     input('name').value = viewer?.name || ''
+    input('canShowAdult').checked = !!viewer?.canShowAdult
+    document.getElementById('adult-note')!.hidden = !fields.access
     dialog.showModal()
     action.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus()
   }
@@ -97,6 +101,7 @@ import '../styles/global.css'
       } else if (target) {
         const newPin = input('removePin').checked ? '' : input('newPin').value || undefined
         await homeRequest('viewers/edit', {id:target.id, previousName:target.name, name:input('name').value,
+          canShowAdult:input('canShowAdult').disabled ? undefined : newPin !== '' && input('canShowAdult').checked,
           currentPin:input('currentPin').value, newPin, adminToken})
         status.textContent = 'Profile updated.'
       }
@@ -185,7 +190,9 @@ import '../styles/global.css'
   #profile-dialog::backdrop{background:#060b14bb}
   #profile-dialog h2{font-size:1.4rem;font-weight:600;overflow-wrap:anywhere}
   #profile-dialog label{display:grid;gap:6px;margin:12px 0}
-  #profile-dialog [data-field=remove]{display:flex;align-items:center;gap:8px}
+  #profile-dialog :is([data-field=remove],[data-field=access]):not([hidden]){display:flex;align-items:center;gap:10px}
+  #profile-dialog [type=checkbox]{accent-color:#59dbc3;width:20px;height:20px;flex:none}
+  #profile-dialog [hidden]{display:none!important}
   #profile-dialog small{color:#c5d3dd;font-size:.85rem}
   #profile-dialog .viewer-actions{justify-content:flex-end}
   #action-status{color:#ffd1b2}

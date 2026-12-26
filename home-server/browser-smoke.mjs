@@ -214,9 +214,51 @@ async function checkHousehold() {
       await b.waitForFunction(()=>!document.querySelector('.lf-cinema .art-video').paused)
       console.log('PASS: receiver connection paused local video and Play here resumed it.')
     }
-    for (const width of [1440, 412]) {
+    async function checkControls(mode) {
+      await cinema.hover({position:{x:12,y:12}})
+      await b.waitForTimeout(350)
+      const failures = await cinema.evaluate(root => {
+        const box = root.getBoundingClientRect()
+        const errors = []
+        const controls = root.querySelectorAll('.art-controls .art-control,.lf-actions button,.lf-topbar>.lf-options>button,.lf-time-row')
+        for (const button of controls) {
+          const r = button.getBoundingClientRect()
+          if (!r.width || !r.height) continue
+          if (r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.left < box.left - 1 || r.right > box.right + 1)
+            errors.push(button.className || button.title)
+        }
+        const left = root.querySelector('.art-controls-left').getBoundingClientRect()
+        const right = root.querySelector('.art-controls-right').getBoundingClientRect()
+        if (left.right > right.left + 1) errors.push('controls overlap')
+        if (root.querySelectorAll('.lf-time-row').length !== 1) errors.push('missing time bar')
+        for (const duplicate of root.querySelectorAll('.art-progress,.art-control-time,.art-control-playAndPause'))
+          if (duplicate.getBoundingClientRect().height > 0) errors.push('duplicate ' + duplicate.className)
+        return errors
+      })
+      await cinema.screenshot({path:resolve(projectRoot,'artifacts/home-smoke/transport-' + mode + '.png')})
+      assert.deepEqual(failures,[],mode + ' ' + failures.join(', '))
+    }
+    await b.setViewportSize({width:1366,height:768})
+    await cinema.hover()
+    const expand = cinema.locator('.art-control-fullscreenWeb')
+    if (await expand.isVisible()) {
+      await expand.click()
+      await cinema.locator('xpath=self::*[contains(@class,"art-fullscreen-web")]').waitFor({timeout:3000})
+      await checkControls('web-fullscreen')
+      await expand.click()
+    }
+    const fullscreen = cinema.locator('.art-control-fullscreen')
+    if (await fullscreen.isVisible() && await b.evaluate(()=>document.fullscreenEnabled)) {
+      await fullscreen.click()
+      await b.waitForFunction(()=>!!document.fullscreenElement,null,{timeout:4000})
+      await checkControls('native-fullscreen')
+      await b.evaluate(()=>document.exitFullscreen())
+    }
+    for (const width of [320,390,680,1440,412]) {
       await b.setViewportSize({width, height:width === 412 ? 915 : 960})
       await cinema.hover({position:{x:12,y:12}})
+      await checkControls(width)
+      if (![1440,412].includes(width)) continue
       await bar.getByText('Home sync test movie', {exact:true}).waitFor()
       const top = await bar.boundingBox(), transport = await cinema.locator('.lf-time-row').boundingBox()
       if (!top || !transport || top.y + top.height > transport.y) {

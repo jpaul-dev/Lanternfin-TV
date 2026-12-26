@@ -22,7 +22,6 @@ function parseTime(value: string): number | undefined {
 export function homePlayerControls(root: HTMLElement, video: HTMLVideoElement, player: HomePlayback) {
   const bottom = root.querySelector<HTMLElement>('.art-bottom')
   if (!bottom) return
-  root.classList.add('lf-cinema')
   const panel = document.createElement('div')
   panel.className = 'lf-transport'
   panel.innerHTML = `<div class="lf-time-row"><span data-elapsed>0:00</span><input type="range" step="1" value="0" aria-label="Playback position"><span data-duration>0:00</span></div>
@@ -41,6 +40,9 @@ export function homePlayerControls(root: HTMLElement, video: HTMLVideoElement, p
   dialog.innerHTML = `<form><label>Go to time<input placeholder="12:34" aria-describedby="lf-time-help" autocomplete="off" required></label><p id="lf-time-help">Enter seconds, minutes:seconds, or hours:minutes:seconds.</p>
     <div><button type="button">Cancel</button><button type="submit">Seek</button></div></form>`
   const surface = root.querySelector('.art-video-player') ?? root
+  // Artplayer moves the player itself under body for web fullscreen.
+  // Keep the skin on that node even when the original mount stays behind.
+  surface.classList.add('lf-cinema')
   surface.appendChild(dialog)
   const field = dialog.querySelector('input')!
   const conversion = player.conversion
@@ -131,6 +133,6 @@ export function homePlayerControls(root: HTMLElement, video: HTMLVideoElement, p
     video.removeEventListener('emptied', resetReplay)
     for (const event of events) video.removeEventListener(event, render)
     if (dialog.open) dialog.close()
-    dialog.remove(); actions.remove(); panel.remove(); root.classList.remove('lf-cinema')
+    dialog.remove(); actions.remove(); panel.remove(); surface.classList.remove('lf-cinema')
   } }
 }

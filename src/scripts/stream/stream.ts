@@ -218,6 +218,7 @@ function parseM3U(text) {
     out.push({
       id: idSeq++,
       name: entry.name,
+      ...(entry.isAdult ? { isAdult:true } : {}),
       category,
       categories,
       logo: entry.logo,
@@ -1526,6 +1527,7 @@ sortEl?.addEventListener("change", () => {
   applyFilter()
 })
 
+import { parseCategoriesToMap, mapXtreamLiveRows } from "@/scripts/lib/catalog-mappers.js"
 async function ensureCategoryMap() {
   if (categoryMap) return categoryMap
   const r = await xtreamApiFetch("get_live_categories")
@@ -1535,11 +1537,7 @@ async function ensureCategoryMap() {
     : Array.isArray(data?.categories)
     ? data.categories
     : []
-  categoryMap = new Map(
-    arr
-      .filter((c) => c && c.category_id != null)
-      .map((c) => [String(c.category_id), String(c.category_name || "").trim()])
-  )
+  categoryMap = parseCategoriesToMap(arr)
   return categoryMap
 }
 
@@ -1773,37 +1771,7 @@ async function loadChannels() {
         const arr = Array.isArray(parsed)
           ? parsed
           : parsed?.streams || parsed?.results || []
-        return (arr || [])
-          .map((ch) => {
-            const name = String(ch.name || "")
-            const ids =
-              (Array.isArray(ch.category_ids) &&
-                ch.category_ids.length &&
-                ch.category_ids) ||
-              (ch.category_id != null ? [ch.category_id] : [])
-            let category = String(ch.category_name || "").trim()
-            if (!category && ids.length && catMap?.size) {
-              for (const id of ids) {
-                const n = catMap.get(String(id))
-                if (n) {
-                  category = n
-                  break
-                }
-              }
-            }
-            return {
-              id: Number(ch.stream_id),
-              name,
-              category,
-              logo: ch.stream_icon || null,
-              tvgId: String(ch.epg_channel_id || "") || undefined,
-              chno: Number(ch.num) || undefined,
-              norm: normalize(name + " " + category),
-              tvArchive: Number(ch.tv_archive) || 0,
-              tvArchiveDuration: Number(ch.tv_archive_duration) || 0,
-            }
-          })
-          .filter((x) => x.id && x.name)
+        return mapXtreamLiveRows(arr, catMap)
       }
     )
     directUrlById = new Map()

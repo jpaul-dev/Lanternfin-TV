@@ -11,7 +11,7 @@
     getFavoriteMeta,
     setFavoriteMeta,
   } from "@/scripts/lib/preferences.js"
-  import { getCached, hydrate as hydrateCache } from "@/scripts/lib/cache.js"
+  import { visibleTitle, getCached, hydrate as hydrateCache } from "@/scripts/lib/cache.js"
   import { readCachedLiveChannels, hasCachedLiveChannels } from "@/scripts/lib/live-catalog.ts"
   import { kindLabel, isKindFallbackName, KIND_ICON_SVG } from "@/scripts/lib/kinds.js"
   import { cachedImg } from "@/scripts/lib/img-cache.ts"
@@ -103,7 +103,7 @@
         })
       }
 
-      entries = raw.map((row) => {
+      entries = raw.filter(row => visibleTitle(row.playlistId, row.kind, row.id)).map((row) => {
         const meta = getFavoriteMeta(row.playlistId, row.kind, row.id)
         const rowLookups = lookups.get(row.playlistId)
         const item = rowLookups?.[row.kind]?.get(Number(row.id))

@@ -38,6 +38,7 @@ export interface M3UEntry {
   referer: string | null
   tvgType: string | null
   isRadio: boolean
+  isAdult?: boolean
   // From `#KODIPROP:inputstream.adaptive.*`. licenseKey is raw `KID:KEY`.
   manifestType: string | null
   drmScheme: string | null
@@ -284,6 +285,8 @@ function parseExtinf(line: string): Omit<M3UEntry, "url"> & { siptvDays: number 
     referer: null,
     tvgType,
     isRadio,
+    ...(/(?:adult|rating)/i.test(attrs) && ["adult", "is_adult", "tvg-adult", "tvg-rating", "parental-rating"]
+      .some(key => /^(?:true|yes|1|18\+?|adult|xxx|nc-?17|r18)$/i.test(readAttr(attrs,key).trim())) ? { isAdult: true } : {}),
     manifestType: null,
     drmScheme: null,
     licenseKey: null,

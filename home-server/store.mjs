@@ -17,6 +17,7 @@ export class HomeStore {
     this.id = this.db.prepare('SELECT value FROM metadata WHERE key=?').get('id').value
     const viewerColumns = this.db.prepare('PRAGMA table_info(viewers)').all()
     if (!viewerColumns.some(column => column.name === 'owner')) this.db.exec('ALTER TABLE viewers ADD COLUMN owner TEXT')
+    if (!viewerColumns.some(column => column.name === 'adult_access')) this.db.exec('ALTER TABLE viewers ADD COLUMN adult_access INTEGER NOT NULL DEFAULT 0')
     if (!viewerColumns.some(column => column.name === 'pin')) this.db.exec('ALTER TABLE viewers ADD COLUMN pin TEXT')
     // Existing devices keep their LAN credentials. Only a public invite sets this column.
     if (!this.db.prepare('PRAGMA table_info(devices)').all().some(column => column.name === 'public_origin'))

@@ -11,7 +11,8 @@ import {
 import { xtreamApiFetch, resolveStreamUrl } from "@/scripts/lib/xtream-api.js"
 import { isCastRoutingActive, routePlayToCast } from "@/scripts/lib/tv-cast.js"
 import { isCastableSrc, buildVodCastDescriptor } from "@/scripts/lib/tv-cast-descriptor.js"
-import { getCached, setCached } from "@/scripts/lib/cache.js"
+import { hostedLibrary } from "@/scripts/lib/library-visibility.js"
+import { hydrate as hydrateCatalog, visibleTitle, getCached, setCached } from "@/scripts/lib/cache.js"
 import { ensureVod } from "@/scripts/lib/catalog.js"
 import {
   ensureLoaded as ensurePrefsLoaded,
@@ -1472,6 +1473,18 @@ async function boot() {
   creds = await loadCreds()
 
   // Hydrate the basics from the cached VOD list (poster, title, etc.).
+  // A saved detail URL must pass the same visibility check as the grid,
+  // even before a cold catalog finishes loading.
+  if (hostedLibrary()) {
+    await hydrateCatalog(active._id, "vod")
+    if (!getCached(active._id, "vod")) {
+      try { await ensureVod(creds, active._id) } catch { /* No verified catalog. */ }
+    }
+    if (!visibleTitle(active._id, "vod", movieId)) {
+      location.replace("/movies")
+      return
+    }
+  }
   const list = getCached(active._id, "vod")
   const catalogMovie = list?.data?.find((entry) => Number(entry.id) === movieId) || null
 

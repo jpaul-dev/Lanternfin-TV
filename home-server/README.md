@@ -16,11 +16,24 @@ For older clients, a signed-in phone can still issue a nine-digit code under **S
 | start.bat / start.sh | Start Home and open the local portal |
 | code.bat / code.sh | Issue a fresh ten-minute browser invite and local pairing code |
 | admin.bat / admin.sh | Issue the owner a one-use profile administration code |
+| skipdb.bat / skipdb.sh | Install or update [optional local intro timings](SKIPDB.md) |
 | stop.bat / stop.sh | Stop Home and keep the library on disk |
 | pnpm home:media:install | Install the optional conversion tools for unsupported audio and captions |
 | pnpm metadata:start | Run the [optional TheTVDB relay](../proxy/README.md) with your own key |
 
 A fresh installation serves a pairing screen on the home network. The household database holds shared source credentials on the host computer. Enrolled devices can receive these credentials to play directly. Profile PINs protect profile access inside the household. Set up public access only if you intend to issue remote browser invites.
+
+## Home web library controls
+
+In a Home browser choose **Settings → Library → Parental controls**. Household and profiles without a PIN always hide provider-marked adult items. Existing and newly created private profiles start with filtering on.
+
+1. Set a PIN on the private profile. Run **admin.bat** or **./admin.sh** on the Home computer.
+2. Go to **Manage profiles → Admin access**, enter the one-use code, edit the PIN-protected profile and select **Allow this profile to turn off the adult filter**. Save the change.
+3. Unlock that profile. The viewer can now clear or reselect **Hide adult content** under **Settings → Library**. This choice follows the profile across Home browsers. Changing the PIN resets filtering to on. Removing the PIN removes permission.
+
+Under **Settings → Library → Categories**, select Live TV, Movies or Series. Search the active playlist and choose **Hide** or **Show**. These choices are local to this profile and browser. Older lists refresh once so Home can use provider flags.
+
+This filters what the web interface shows. Providers may leave items unmarked. Enrolled clients receive the shared source credentials and may retain the raw catalog. For enforced restrictions use a provider account with the restricted packages removed. Installed clients have their own controls.
 
 ## Catalog coverage and suggestions
 
@@ -34,7 +47,7 @@ The **Because you watched** row on the Home dashboard uses the selected viewer�
 
 Home downloads a film and television reference catalog when it has a shared source, then checks hourly whether its copy is seven days old. It requests the same public exports for every household. The download runs in the background and stores a compact SQLite copy in the Home data directory. Set `LANTERNFIN_HOME_WIKIDATA=0` before starting Home to pause downloads and keep using the last copy. An interrupted or failed refresh keeps the last complete snapshot available.
 
-The export follows instances and subclasses of [film](https://www.wikidata.org/wiki/Q11424) and [television series](https://www.wikidata.org/wiki/Q5398426). It uses English labels and original titles, the earliest listed publication year (also the start year for series), and English labels for genres, directors and cast. The bulk data comes from the [QLever Wikidata mirror](https://qlever.dev/wikidata). Wikidata's structured data is [CC0](https://www.wikidata.org/wiki/Wikidata:Licensing).
+The export follows instances and subclasses of [film](https://www.wikidata.org/wiki/Q11424) and [television series](https://www.wikidata.org/wiki/Q5398426). It uses English labels and original titles, the earliest listed publication year (also the start year for series), and English labels for genres, directors and cast. Titles and credits come from the [QLever Wikidata mirror](https://qlever.dev/wikidata). A separate fixed export from the [Wikidata Query Service](https://query.wikidata.org/) adds available [series IMDb IDs](https://www.wikidata.org/wiki/Property:P345) for [local intro matching](SKIPDB.md). Neither query includes your library or viewing activity. Wikidata's structured data is [CC0](https://www.wikidata.org/wiki/Wikidata:Licensing).
 
 Matching takes place on the Home computer. A title needs a normalized name, a release year and exactly one matching work of the same type. Home keeps provider-supplied fields and fills missing ones from the match. A later correction can remove a match and its imported credits. The coverage report shows the last successful download, how many entries matched, and how many gained metadata. Each provider edition counts as one catalog entry. Individual episodes are excluded from matching.
 

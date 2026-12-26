@@ -1,3 +1,4 @@
+import { applyViewerPolicy } from './library-visibility.js'
 import { validateHomeRow } from '../../../shared/home-protocol.mjs'
 import { activeViewer, viewerProof, viewerStorageKey } from './home-viewer'
 
@@ -114,6 +115,7 @@ export function homeSync(): Promise<void> {
       if (epoch !== generation) return
       if (!Array.isArray(result.rows) || typeof result.homeId !== 'string' || !Number.isSafeInteger(result.version)) throw new Error('Invalid home response.')
       if (homeId && homeId !== result.homeId) throw new Error('The home library was replaced. Disconnect and pair again.')
+      if (homeHosted()) applyViewerPolicy(result.policy, activeViewer)
       homeId = result.homeId
       for (const row of result.rows) { validateHomeRow(row.key, row.value); rows.set(row.key, row) }
       for (const sent of batch) {
@@ -124,9 +126,11 @@ export function homeSync(): Promise<void> {
           else if (waiting) waiting.base = rows.get(sent.key)?.version || waiting.base
         }
       }
+      const changed = version !== result.version || batch.length > 0
       version = result.version
       status = pending.size ? `Syncing ${pending.size} changes…` : conflicts ? `Synced · ${conflicts} newer shared changes kept` : 'Connected · progress synced'
-      persist(); notify()
+      if (changed) persist()
+      notify()
     } catch (error) { if (epoch === generation) { status = `${error instanceof Error && /Pair |replaced/.test(error.message) ? error.message : 'Home is offline'} · changes kept on this device`; notify() } }
     finally { if (epoch === generation) flight = undefined }
   })()

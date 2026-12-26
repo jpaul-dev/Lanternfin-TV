@@ -67,18 +67,44 @@ async function readExport(kind,field,write,request) {
   return count
 }
 
+// This small, fixed query goes to Wikidata itself. No household input is sent.
+// Consume the whole JSON document before replacing any local mappings.
+export async function importSeriesIds(db, request=fetch) {
+  const url = new URL('https://query.wikidata.org/sparql')
+  url.searchParams.set('query','SELECT ?item ?id WHERE { ?item wdt:P31/wdt:P279* wd:Q5398426 ; wdt:P345 ?id . }')
+  url.searchParams.set('format','json')
+  const response = await request(url,{headers:{Accept:'application/sparql-results+json','User-Agent':'Lanternfin-Home/0.1 (https://github.com/jpaul-dev/Lanternfin-TV)'},signal:AbortSignal.timeout(85000)})
+  if (!response.ok) throw Error('Wikidata ID export unavailable (HTTP ' + response.status + ')')
+  const {results} = await response.json()
+  if (!Array.isArray(results?.bindings)) throw Error('Malformed Wikidata ID export')
+  const write = db.prepare('INSERT OR IGNORE INTO wd_imdb VALUES(?,?)')
+  let count = 0
+  db.exec('DELETE FROM wd_imdb')
+  for (const row of results.bindings) {
+    const item = row.item?.value?.match(/^http:\/\/www\.wikidata\.org\/entity\/(Q[1-9]\d*)$/)?.[1]
+    const id = row.id?.value
+    if (item && /^tt\d{5,12}$/.test(id)) count += write.run(item,id).changes
+  }
+  if (!count) throw Error('Empty Wikidata ID export')
+  return count
+}
+
 export async function refreshWikidata(file, {request=fetch, progress=()=>{}}={}) {
   const db = openWikidata(file)
   try {
     const now = Date.now(), previous = snapshotState(db)
-    if (previous.snapshot > now-week || previous.retry > now) return false
+    // Upgrade existing installations without re-fetching every film and credit.
+    const fresh = previous.snapshot > now-week
+    if (previous.retry > now || (fresh && db.prepare('SELECT 1 FROM wd_imdb LIMIT 1').get())) return false
     // Also stops a second Home process or a manual check from starting the same download.
     const lease = db.prepare("UPDATE wd_state SET attempted=?,state='updating',retry=? WHERE id=1 AND attempted=? AND retry<=?")
     if (!lease.run(now,now+2*3600000,previous.attempted,now).changes) return false
     db.exec('BEGIN IMMEDIATE')
     try {
-      db.exec('DELETE FROM wd_names; DELETE FROM wd_facts')
-      for (const kind of Object.keys(roots)) {
+      const ids = await importSeriesIds(db,request)
+      progress('series','imdb',ids)
+      if (!fresh) db.exec('DELETE FROM wd_names; DELETE FROM wd_facts')
+      for (const kind of fresh ? [] : Object.keys(roots)) {
         for (const field of ['titles',...Object.keys(properties)]) {
           const write = field === 'titles' ? db.prepare('INSERT OR IGNORE INTO wd_names VALUES(?,?,?,?)')
             : db.prepare(`INSERT INTO wd_facts(kind,item,${field}) VALUES(?,?,?) ON CONFLICT(kind,item) DO UPDATE SET ${field}=excluded.${field}`)
@@ -86,7 +112,7 @@ export async function refreshWikidata(file, {request=fetch, progress=()=>{}}={})
           progress(kind,field,count)
         }
       }
-      db.prepare("UPDATE wd_state SET snapshot=?,state='ready',retry=0 WHERE id=1").run(Date.now())
+      db.prepare("UPDATE wd_state SET snapshot=?,state='ready',retry=0 WHERE id=1").run(fresh ? previous.snapshot : Date.now())
       db.exec('COMMIT')
       return true
     } catch (error) {

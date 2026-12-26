@@ -8,24 +8,42 @@ export const normalizeTitle = value => value.normalize('NFKC').toLowerCase()
 export function openWikidata(file) {
   const db = new DatabaseSync(file)
   db.exec('PRAGMA busy_timeout=5000')
-  if (db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('wd_names','wd_facts','wd_state')").get().n === 3) return db
+  if (db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('wd_names','wd_facts','wd_state','wd_imdb')").get().n === 4) return db
   db.exec('PRAGMA journal_mode=WAL')
   db.exec('CREATE TABLE IF NOT EXISTS wd_state (id INTEGER PRIMARY KEY, snapshot INTEGER DEFAULT 0, attempted INTEGER DEFAULT 0, state TEXT DEFAULT \'waiting\', retry INTEGER DEFAULT 0)')
   db.exec('INSERT OR IGNORE INTO wd_state(id) VALUES(1)')
   db.exec('CREATE TABLE IF NOT EXISTS wd_names (kind TEXT, name TEXT, year TEXT, item TEXT, PRIMARY KEY(kind,name,year,item)) WITHOUT ROWID')
   db.exec("CREATE TABLE IF NOT EXISTS wd_facts (kind TEXT, item TEXT, genre TEXT DEFAULT '[]', director TEXT DEFAULT '[]', cast TEXT DEFAULT '[]', PRIMARY KEY(kind,item)) WITHOUT ROWID")
+  db.exec('CREATE TABLE IF NOT EXISTS wd_imdb (item TEXT, imdb TEXT, PRIMARY KEY(item,imdb)) WITHOUT ROWID')
   return db
 }
 
 export const snapshotState = db => db.prepare('SELECT snapshot,attempted,state,retry FROM wd_state WHERE id=1').get()
 
 // Keep numeric titles, accents, and meaningful subtitles. Only remove known delivery markers from provider names.
-function providerName(title) {
-  const name = title.name.replace(/^\s*(?:\[(?:EN|US|UK|FR|ES|DE|IT)\]|(?:EN|US|UK|FR|ES|DE|IT)\s*\|)\s*/i,'')
+function cleanName(value) {
+  return value.replace(/^\s*(?:\[(?:EN|US|UK|FR|ES|DE|IT)\]|(?:EN|US|UK|FR|ES|DE|IT)\s*\|)\s*/i,'')
     .replace(/\s*(?:\[(?:4K|UHD|FHD|HD|2160p|1080p|720p)\]|\((?:4K|UHD|FHD|HD|2160p|1080p|720p)\)|\s(?:4K|UHD|FHD|2160p|1080p|720p))\s*$/i,'')
+}
+function providerName(title) {
+  const name = cleanName(title.name)
   const match = name.match(/\s*[([]((?:18|19|20)\d{2})[)\]]\s*$/)
   if (match && match[1] !== title.year) return ''
   return normalizeTitle(match ? name.slice(0,match.index) : name)
+}
+
+// Check for ambiguity *before* joining IMDb IDs. A second release
+// lacking an ID is still a second release. Never guess from the title alone.
+export function seriesImdb(db, name, year) {
+  if (typeof name !== 'string' || name.length > 350) return
+  const clean = cleanName(name)
+  const date = String(year || '').trim() || clean.match(/[([](\d{4})[)\]]\s*$/)?.[1]
+  if (!/^(?:18|19|20)\d\d$/.test(date || '')) return
+  const key = providerName({name,year:date})
+  if (!key) return
+  const matches = db.prepare(`SELECT imdb FROM wd_names LEFT JOIN wd_imdb USING(item)
+    WHERE kind='series' AND name=? AND year=? LIMIT 2`).all(key,date)
+  if (matches.length === 1 && /^tt\d{5,12}$/.test(matches[0].imdb)) return matches[0].imdb
 }
 
 export function matcher(db) {

@@ -295,6 +295,8 @@ function healthRow(label, value, tone, title) {
   dt.className = "text-fg-3"
   dt.textContent = label
   const dd = document.createElement("dd")
+  dd.style.textWrap = "balance"
+  dd.style.overflowWrap = "anywhere"
   dd.className =
     "tabular-nums text-right " +
     (tone === "good"
@@ -559,7 +561,11 @@ function paintPlaylistHealthInto(panel, entry, opts = {}) {
   const footer = document.createElement("div")
   footer.className = "mt-3 flex flex-wrap items-center gap-2"
   const footerLeft = document.createElement("div")
-  footerLeft.className = "inline-flex items-center gap-2"
+  footerLeft.className = "flex flex-wrap items-center gap-2 min-w-0"
+  footerLeft.style.flex = "1 1 16rem"
+  for (const action of [refresh, diagnostic]) {
+    if (action) Object.assign(action.style, { whiteSpace: "normal", justifyContent: "center", overflowWrap: "anywhere", minWidth: "0", flex: "1 1 auto", lineHeight: "1.25", minHeight: "40px", height: "auto", paddingBlock: "8px" })
+  }
   footerLeft.appendChild(refresh)
   if (diagnostic) footerLeft.appendChild(diagnostic)
   footer.appendChild(footerLeft)
@@ -567,6 +573,7 @@ function paintPlaylistHealthInto(panel, entry, opts = {}) {
   if (isCompact) {
     const actions = document.createElement("div")
     actions.className = "ms-auto inline-flex items-center gap-2"
+    actions.style.flexWrap = "wrap"
 
     const edit = document.createElement("a")
     edit.href = editHrefFor(entry)

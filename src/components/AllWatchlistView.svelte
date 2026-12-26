@@ -10,7 +10,7 @@
     getAllGlobalWatchlist,
     setWatchlistMeta,
   } from "@/scripts/lib/preferences.js"
-  import { getCached, hydrate as hydrateCache } from "@/scripts/lib/cache.js"
+  import { visibleTitle, getCached, hydrate as hydrateCache } from "@/scripts/lib/cache.js"
   import { kindLabel, isKindFallbackName, KIND_ICON_SVG } from "@/scripts/lib/kinds.js"
   import { cachedImg } from "@/scripts/lib/img-cache.ts"
   import { IconExternalLink } from "@tabler/icons-svelte"
@@ -96,7 +96,7 @@
         })
       }
 
-      entries = raw.map((row) => {
+      entries = raw.filter(row => visibleTitle(row.playlistId, row.kind, row.id)).map((row) => {
         const item = lookups.get(row.playlistId)?.[row.kind]?.get(Number(row.id))
         const isStoredNameFallback = !!row.name && isKindFallbackName(row.kind, row.id, row.name)
         const effectiveStoredName = isStoredNameFallback ? "" : row.name

@@ -1,5 +1,7 @@
 // Per-playlist favorites + recently-played + playback progress + view
 // preferences (hidden categories, sort order), persisted alongside creds.
+import { visibleTitle } from "./cache.js"
+import { hostedLibrary, registerLibraryFilters, resetLibraryFilters } from "./library-visibility.js"
 import { Store } from "@tauri-apps/plugin-store"
 import { homeReady, homeEnabled } from "./home-client"
 import { viewerStorageKey } from "./home-viewer"
@@ -469,6 +471,10 @@ export function ensureLoaded() {
     const raw = await readRaw()
     const shared = mergeHomeProgress(raw)
     hydrate(shared)
+    registerLibraryFilters((id, kind) => {
+      const select = getCategoryMode(id, kind) === "select"
+      return { select, names: select ? getAllowedCategories(id, kind) : getHiddenCategories(id, kind) }
+    })
     if (homeEnabled() && JSON.stringify(raw) !== JSON.stringify(shared)) await writeRaw(dehydrate())
   })()
   return loadPromise
@@ -711,7 +717,8 @@ export function getAllGlobalWatchlist() {
  */
 export function getRecents(playlistId, kind) {
   const e = cache.get(playlistId)
-  return e ? e[recKey(kind)] : []
+  const rows = e ? e[recKey(kind)] : []
+  return hostedLibrary() ? rows.filter(row => visibleTitle(playlistId, kind, row.id)) : rows
 }
 
 /**
@@ -1051,12 +1058,12 @@ export function getContinueWatching(playlistId, limit = 6) {
   for (const [id, p] of Object.entries(e.progVod)) {
     if (p?.completed) continue
     if (!(p?.position > 0)) continue
-    out.push({ kind: "vod", id, ...p })
+    if (visibleTitle(playlistId,"vod",id)) out.push({ kind: "vod", id, ...p })
   }
   for (const [id, p] of Object.entries(e.progEpisode)) {
     if (p?.completed) continue
     if (!(p?.position > 0)) continue
-    out.push({ kind: "episode", id, ...p })
+    if (visibleTitle(playlistId,"series",p.seriesId)) out.push({ kind: "episode", id, ...p })
   }
   out.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
   return out.slice(0, Math.max(0, limit))
@@ -1253,6 +1260,7 @@ export function setCategoryHidden(playlistId, kind, categoryId, hidden) {
   else if (!hidden && had) set.delete(id)
   else return
   scheduleSave()
+  resetLibraryFilters()
   dispatch(EVT_HIDDEN_CHANGED, { playlistId, kind, categoryId: id, hidden })
 }
 
@@ -1324,6 +1332,7 @@ export function setCategoryAllowed(playlistId, kind, categoryId, allowed) {
   else if (!allowed && had) set.delete(id)
   else return
   scheduleSave()
+  resetLibraryFilters()
   dispatch(EVT_ALLOWED_CHANGED, { playlistId, kind, categoryId: id, allowed })
 }
 
@@ -1344,6 +1353,7 @@ export function setAllowedCategories(playlistId, kind, categoryIds) {
   }
   entry[allowedKey(kind)] = next
   scheduleSave()
+  resetLibraryFilters()
   dispatch(EVT_ALLOWED_CHANGED, { playlistId, kind })
 }
 
@@ -1362,6 +1372,7 @@ export function setCategoryMode(playlistId, kind, mode) {
   if (entry[catModeKey(kind)] === next) return
   entry[catModeKey(kind)] = next
   scheduleSave()
+  resetLibraryFilters()
   dispatch(EVT_CAT_MODE_CHANGED, { playlistId, kind, mode: next })
 }
 

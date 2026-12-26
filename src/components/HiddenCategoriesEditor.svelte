@@ -1,125 +1,111 @@
 <script>
   import { onMount } from "svelte"
-  import { getActiveEntry } from "@/scripts/lib/creds.js"
-  import {
-    ensureLoaded as ensurePrefsLoaded,
-    getHiddenCategories,
-    setCategoryHidden,
-  } from "@/scripts/lib/preferences.js"
-  import { kindLabelPlural, KIND_ORDER } from "@/scripts/lib/kinds.js"
-  import { t, LOCALE_EVENT } from "@/scripts/lib/i18n.js"
+  import { getActiveEntry, loadCreds } from "@/scripts/lib/creds.js"
+  import { categoryRows, hydrate } from "@/scripts/lib/cache.js"
+  import { getHiddenCategories, setCategoryHidden, ensureLoaded, getCategoryMode, getAllowedCategories, setCategoryAllowed, setAllowedCategories } from "@/scripts/lib/preferences.js"
+  import { kindLabelPlural } from "@/scripts/lib/kinds.js"
 
-  /** @type {string} */
-  let activePlaylistId = $state("")
-  /** @type {{ live: string[], vod: string[], series: string[] }} */
-  let lists = $state({ live: [], vod: [], series: [] })
-  let locale = $state(0)
-  // Wrappers read the locale rune so {tr(...)} / {klp(...)} template effects
-  // track it and re-evaluate on LOCALE_EVENT.
-  const tr = (key, params) => (locale, t(key, params))
-  const klp = (kind) => (locale, kindLabelPlural(kind))
-
-  async function reload() {
-    const active = await getActiveEntry()
-    activePlaylistId = active?._id || ""
-    if (!activePlaylistId) {
-      lists = { live: [], vod: [], series: [] }
-      return
-    }
-    await ensurePrefsLoaded()
-    lists = {
-      live: [...getHiddenCategories(activePlaylistId, "live")].sort(
-        sortStrings
-      ),
-      vod: [...getHiddenCategories(activePlaylistId, "vod")].sort(sortStrings),
-      series: [...getHiddenCategories(activePlaylistId, "series")].sort(
-        sortStrings
-      ),
-    }
+  let kind = $state("live"), query = $state(""), message = $state("")
+  let source = $state(""), categories = $state.raw([]), hidden = $state.raw(new Set())
+  let select = false, generation = 0, open = false, host
+  const matches = $derived(categories.filter(name => name.toLowerCase().includes(query.trim().toLowerCase())))
+  let limit = $state(80)
+  function sync() {
+    select = getCategoryMode(source, kind) === "select"
+    const allowed = getAllowedCategories(source, kind)
+    const blocked = getHiddenCategories(source, kind)
+    hidden = new Set(categories.filter(name => select ? allowed.size && !allowed.has(name) : blocked.has(name)))
   }
-
-  function sortStrings(left, right) {
-    return left.localeCompare(right, "en", { sensitivity: "base" })
-  }
-
-  function unhide(kind, name) {
-    if (!activePlaylistId) return
-    setCategoryHidden(activePlaylistId, kind, name, false)
-  }
-
-  onMount(() => {
-    reload()
-    const onLocale = () => { locale++ }
-    const handlers = {
-      "xt:active-changed": reload,
-      "xt:hidden-categories-changed": reload,
-      [LOCALE_EVENT]: onLocale,
-    }
-    for (const [eventName, handler] of Object.entries(handlers)) {
-      document.addEventListener(eventName, handler)
-    }
-    return () => {
-      for (const [eventName, handler] of Object.entries(handlers)) {
-        document.removeEventListener(eventName, handler)
+  async function load(next = kind) {
+    if (!open) return
+    const ticket = ++generation
+    kind = next
+    query = ""; limit = 80; categories = []; hidden = new Set()
+    message = "Loading categories…"
+    try {
+      const [entry] = await Promise.all([getActiveEntry(), ensureLoaded()])
+      if (generation !== ticket) return
+      if (!entry) { message = "Add a playlist first."; return }
+      source = entry._id
+      const key = kind === "live" && entry.type !== "xtream" ? "m3u" : kind
+      if (entry.type !== "xtream" && kind !== "live") { message = "This playlist uses Live TV categories."; return }
+      await hydrate(entry._id, key)
+      if (generation !== ticket) return
+      let rows = categoryRows(source, key)
+      if (!rows.length) {
+        const catalog = await import("@/scripts/lib/catalog.js")
+        const get = { live:catalog.ensureLive, vod:catalog.ensureVod, series:catalog.ensureSeries }[next]
+        await get(await loadCreds(), entry._id)
+        if (generation !== ticket) return
+        rows = categoryRows(source, key)
       }
+      // svelte-ignore prefer_svelte_reactivity -- local scratch set, only the sorted array is rendered
+      const names = new Set()
+      for (const row of rows) {
+        if (row.category) names.add(row.category)
+        for (const name of row.categories || []) if (name) names.add(name)
+      }
+      categories = [...names].sort(new Intl.Collator(undefined,{numeric:true}).compare)
+      sync()
+      message = categories.length ? "" : "No categories in this section."
+    } catch { if (generation === ticket) message = "Couldn’t load categories. Reopen this section to retry." }
+  }
+  function toggle(name) {
+    if (!select) setCategoryHidden(source, kind, name, !hidden.has(name))
+    else {
+      // Empty allowlists mean all, so first materialize the currently visible set.
+      const allowed = getAllowedCategories(source,kind)
+      if (!allowed.size || (allowed.size === 1 && allowed.has(name))) {
+        if (categories.length - hidden.size <= 1) {
+          message = "Keep at least one category selected in Show only mode."
+          return
+        }
+        setAllowedCategories(source,kind,categories.filter(key => key !== name && !hidden.has(key)))
+      } else setCategoryAllowed(source,kind,name,hidden.has(name))
     }
+    message = ""
+    sync()
+  }
+  onMount(() => {
+    const details = host.closest("details")
+    const update = () => { open = !!details?.open; if (open) void load(); else generation++ }
+    const events = ["xt:active-changed", "xt:cache-revalidated"]
+    details?.addEventListener("toggle",update)
+    events.forEach(event => document.addEventListener(event,update))
+    update()
+    return () => { generation++; details?.removeEventListener("toggle",update); events.forEach(event => document.removeEventListener(event,update)) }
   })
-
-  let total = $derived(lists.live.length + lists.vod.length + lists.series.length)
 </script>
-
-<div class="flex flex-col gap-3 overflow-x-clip">
-  <div class="flex justify-end">
-    <span class="text-2xs text-fg-3 tabular-nums">
-      {total === 0
-        ? tr("settings.hiddenCategories.empty")
-        : tr("settings.hiddenCategories.count", { n: total })}
-    </span>
-  </div>
-  {#if total === 0}
-    <div class="text-xs text-fg-3 italic">
-      {tr("settings.hiddenCategories.emptyState")}
-    </div>
-  {:else}
-    <div class="flex flex-col gap-3 max-h-[50vh] overflow-y-auto overflow-x-hidden custom-scroll pr-1 -mr-1">
-    {#each KIND_ORDER as kind}
-      {#if lists[kind].length}
-        <div class="flex flex-col gap-1.5">
-          <div class="sticky top-0 z-10 -mx-5 sm:-mx-6 px-5 sm:px-6 py-1.5 bg-surface/95 backdrop-blur-sm border-b border-line/60 text-eyebrow font-semibold uppercase tracking-wide text-fg-3">
-            {klp(kind)}
-          </div>
-          <ul class="flex flex-wrap gap-1.5">
-            {#each lists[kind] as name (name)}
-              <li>
-                <button
-                  type="button"
-                  onclick={() => unhide(kind, name)}
-                  class="inline-flex items-center gap-1.5 min-h-9 pointer-coarse:min-h-11 rounded-lg border border-line bg-surface-2 hover:bg-surface-3 focus-visible:bg-surface-3 focus-visible:border-accent text-fg px-3 text-xs transition-colors outline-none"
-                  aria-label={tr("settings.hiddenCategories.unhideAria", { name })}
-                  title={tr("settings.hiddenCategories.clickToUnhide")}>
-                  <span class="truncate max-w-[16rem]">{name}</span>
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="0.875em"
-                    height="0.875em"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true">
-                    <path d="M2 12s3-7 10-7 10 7 10 7"/>
-                    <circle cx="12" cy="12" r="3"/>
-                  </svg>
-                </button>
-              </li>
-            {/each}
-          </ul>
-        </div>
-      {/if}
+<div bind:this={host} class="chooser">
+  <div class="kinds">
+    {#each ["live","vod","series"] as tab (tab)}
+      <button type="button" aria-pressed={tab === kind} onclick={() => load(tab)}>{kindLabelPlural(tab)}</button>
     {/each}
-    </div>
+  </div>
+  {#if categories.length}
+    <input type="search" aria-label="Find a category" placeholder="Find a category" bind:value={query} oninput={() => limit = 80} />
+    <small>{hidden.size} hidden · Changes save automatically for this profile on this device.</small>
   {/if}
+  <div aria-live="polite">{message || (!matches.length ? "No matching categories." : "")}</div>
+  <div class="groups">
+    {#each matches.slice(0,limit) as name (name)}
+      <button type="button" class="choice" onclick={() => toggle(name)} aria-label={(hidden.has(name) ? "Show " : "Hide ") + name}>
+        <span>{name}</span><strong>{hidden.has(name) ? "Show" : "Hide"}</strong>
+      </button>
+    {/each}
+    {#if matches.length > limit}<button type="button" onclick={() => limit += 80}>More categories</button>{/if}
+  </div>
 </div>
-
+<style>
+  .chooser { display:grid; gap:10px; min-width:0; font-size:.91rem }
+  .kinds { display:flex; flex-wrap:wrap; gap:6px }
+  button,input { min-height:44px; border:1px solid var(--color-line,#495973); padding:8px 13px; border-radius:12px; color:inherit; background:var(--color-surface-2,#192139); cursor:pointer }
+  input { width:100%; min-width:0; cursor:text }
+  button[aria-pressed=true] { color:var(--color-on-accent,#0c1b28); background:var(--color-accent,#59dbc3) }
+  .groups { max-height:min(45vh,430px); overflow:auto; display:grid; gap:5px }
+  .choice { display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:start }
+  span { overflow-wrap:anywhere }
+  strong { color:var(--color-accent,#59dbc3); font-weight:600 }
+  small { font-size:.84rem; opacity:.85 }
+  :is(input,button):focus-visible { outline:2px solid currentColor; outline-offset:-3px }
+</style>

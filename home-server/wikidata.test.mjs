@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { Worker } from 'node:worker_threads'
 import { setTimeout as wait } from 'node:timers/promises'
 import { refreshWikidata } from './wikidata-refresh.mjs'
-import { matcher, openWikidata, snapshotState, week } from './wikidata.mjs'
+import { seriesImdb, matcher, openWikidata, snapshotState, week } from './wikidata.mjs'
 import { coverage, createTerms, indexFeatures, titleFromProvider } from './catalog-ranking.mjs'
 
 const directory = () => mkdtemp(join(tmpdir(),'lanternfin-wiki-'))
@@ -36,20 +36,37 @@ test('bulk download is fixed, weekly, atomic and backs off after an incomplete e
   function request(url) {
     calls++
     const query=url.searchParams.get('query')
+    if (query.includes('wdt:P345')) {
+      assert.equal(url.origin,'https://query.wikidata.org')
+      return Response.json({results:{bindings:[{item:{value:'http://www.wikidata.org/entity/Q6'},id:{value:'tt1234567'}}]}})
+    }
     assert.equal(url.origin,'https://qlever.dev')
     assert.match(query,/wdt:P31\/wdt:P279\*/)
     const titles=query.includes('MIN(?when)')
     const value=titles?'1917':broken?'Changed':'War film'
     let text=(titles?'?item\t?text\t?date':'?item\t?text')+'\n<http://www.wikidata.org/entity/Q6>\t'+JSON.stringify(encodeURIComponent(value))+(titles?'\t2019-12-04T00:00:00Z':'')+'\n'
-    if (!broken || calls%8!==4) text+='<http://www.wikidata.org/entity/ZLanternfinEnd>\t\n'
+    if (!broken || calls%9!==4) text+='<http://www.wikidata.org/entity/ZLanternfinEnd>\t\n'
     return new Response(text,{headers:{'Content-Type':'text/tab-separated-values'}})
   }
   try {
     assert.equal(await refreshWikidata(file,{request}),true)
     assert.equal(await refreshWikidata(file,{request}),false)
-    assert.equal(calls,8)
+    assert.equal(calls,9)
     const db=openWikidata(file)
     try {
+      assert.equal(seriesImdb(db,'1917','2019'),'tt1234567')
+      db.exec("DELETE FROM wd_imdb")
+      const snapshot = snapshotState(db).snapshot
+      assert.equal(await refreshWikidata(file,{request}),true)
+      assert.equal(snapshotState(db).snapshot,snapshot)
+      assert.equal(calls,10)
+      assert.equal(seriesImdb(db,'1917 (2019) [HD]'),'tt1234567')
+      assert.equal(seriesImdb(db,'1917 (2020)','2019'),undefined)
+      assert.equal(seriesImdb(db,'1917'),undefined)
+      db.exec("INSERT INTO wd_imdb VALUES('Q6','tt7654321')")
+      assert.equal(seriesImdb(db,'1917','2019'),undefined)
+      db.exec("DELETE FROM wd_imdb WHERE imdb='tt7654321'; INSERT INTO wd_names VALUES('series','1917','2019','Q7')")
+      assert.equal(seriesImdb(db,'1917','2019'),undefined)
       const old=Date.now()-week-1
       db.prepare('UPDATE wd_state SET snapshot=?').run(old)
       broken=true
@@ -60,7 +77,7 @@ test('bulk download is fixed, weekly, atomic and backs off after an incomplete e
       matcher(db)(t)
       assert.deepEqual(t.genre,['War film'])
       assert.equal(await refreshWikidata(file,{request}),false)
-      assert.equal(calls,12)
+      assert.equal(calls,13)
     } finally { db.close() }
   } finally { await rm(dir,{recursive:true,force:true}) }
 })

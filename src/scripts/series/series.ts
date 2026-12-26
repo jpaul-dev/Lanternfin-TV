@@ -15,7 +15,7 @@ import {
   getCached,
   hydrate as hydrateCache,
 } from "@/scripts/lib/cache.js"
-import { rowsNeedTmdbBackfill, rowsNeedGenreBackfill } from "@/scripts/lib/catalog-mappers.js"
+import { compareTitleNames, rowsNeedTmdbBackfill, rowsNeedGenreBackfill } from "@/scripts/lib/catalog-mappers.js"
 import { triggerTmdbBackfillOnce } from "@/scripts/lib/tmdb-backfill.ts"
 import {
   ensureLoaded as ensurePrefsLoaded,
@@ -904,15 +904,11 @@ function applyFilter() {
       const ratingDelta =
         ratingSortValue(secondGroup.displayEntry.rating) - ratingSortValue(firstGroup.displayEntry.rating)
       if (ratingDelta !== 0) return ratingDelta
-      return (firstGroup.displayEntry.name || "").localeCompare(secondGroup.displayEntry.name || "", "en", {
-        sensitivity: "base",
-      })
+      return compareTitleNames(firstGroup.displayEntry.name || "", secondGroup.displayEntry.name || "")
     })
   } else if (mode === "az") {
     displayGroups.sort((firstGroup, secondGroup) =>
-      (firstGroup.displayEntry.name || "").localeCompare(secondGroup.displayEntry.name || "", "en", {
-        sensitivity: "base",
-      })
+      compareTitleNames(firstGroup.displayEntry.name || "", secondGroup.displayEntry.name || "")
     )
   }
 
@@ -1042,6 +1038,7 @@ async function paintSeries(data, fromCache, age) {
   scheduleFullyWatchedRecompute()
 }
 
+import { mapXtreamSeriesRows } from "@/scripts/lib/catalog-mappers.js"
 async function fetchSeriesRows() {
   const catMap = await ensureSeriesCategoryMap()
   const r = await xtreamApiFetch("get_series")
@@ -1054,47 +1051,7 @@ async function fetchSeriesRows() {
   const arr = Array.isArray(parsed)
     ? parsed
     : parsed?.series || parsed?.results || []
-  return (arr || [])
-    .map((series) => {
-      const name = String(series.name || series.title || "")
-      const id = Number(series.series_id || series.id)
-      const logo = series.cover || series.stream_icon || null
-      const year = String(
-        series.year || series.releaseDate || series.release_date || ""
-      ).trim()
-      const rating = series.rating || series.rating_5based || ""
-      const categoryId =
-        (Array.isArray(series.category_ids) &&
-          series.category_ids.length &&
-          series.category_ids[0]) ||
-        series.category_id
-      let category = String(series.category_name || "").trim()
-      if (!category && categoryId != null && catMap?.size) {
-        category = catMap.get(String(categoryId)) || ""
-      }
-      const added =
-        Number(series.last_modified) ||
-        Number(series.added) ||
-        Number(series.releaseDate ? Date.parse(series.releaseDate) / 1000 : 0) ||
-        0
-      const tmdb = Number(series.tmdb) || Number(series.tmdb_id) || null
-      return {
-        id,
-        name,
-        logo: logo || null,
-        year: year || "",
-        rating: rating ? String(rating) : "",
-        category,
-        plot: series.plot || "",
-        added,
-        norm: normalize(`${name} ${category} ${year}`),
-        tmdb,
-      }
-    })
-    .filter((series) => series.id && series.name)
-    .sort((a, b) =>
-      a.name.localeCompare(b.name, "en", { sensitivity: "base" })
-    )
+  return mapXtreamSeriesRows(arr, catMap)
 }
 
 async function loadSeries() {

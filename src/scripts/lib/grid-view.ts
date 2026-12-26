@@ -87,21 +87,14 @@ export function renderPosterSkeletons(target: HTMLElement | null, count?: number
 // ----------------------------
 // Category maps
 // ----------------------------
+import { parseCategoriesToMap } from "./catalog-mappers.js"
+
 export async function fetchCategoryMap(
   action: "get_vod_categories" | "get_series_categories"
 ): Promise<Map<string, string>> {
   const response = await xtreamApiFetch(action)
   const data = await response.json().catch(() => [])
-  const arr: Array<{ category_id?: unknown; category_name?: unknown }> = Array.isArray(data)
-    ? data
-    : Array.isArray(data?.categories)
-      ? data.categories
-      : []
-  return new Map(
-    arr
-      .filter((category) => category && category.category_id != null)
-      .map((category) => [String(category.category_id), String(category.category_name || "").trim()])
-  )
+  return parseCategoriesToMap(data)
 }
 
 // ----------------------------

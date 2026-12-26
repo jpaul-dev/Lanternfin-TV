@@ -1,6 +1,18 @@
 // Pure Xtream row mappers shared by catalog.js and (later) native ingest.
 
+import { markedAdult } from "../../../shared/content-rating.mjs"
 import { normalize } from "@/scripts/lib/text.js"
+
+const order = new Intl.Collator("en", { sensitivity: "base" })
+export const compareTitleNames = order.compare
+const flaggedGroups = new WeakMap()
+function markers(row, categories) {
+  const restricted = flaggedGroups.get(categories)
+  const adult = markedAdult(row) || restricted?.has(String(row.category_id)) ||
+    (Array.isArray(row.category_ids) && row.category_ids.some(id => restricted?.has(String(id))))
+  const imdb = String(row.imdb_id || row.imdb || "")
+  return { ...(adult ? { isAdult: true } : {}), ...(/^tt\d{5,12}$/.test(imdb) ? { imdb } : {}) }
+}
 
 export function parseCategoriesToMap(data) {
   const arr = Array.isArray(data)
@@ -8,11 +20,13 @@ export function parseCategoriesToMap(data) {
     : Array.isArray(data?.categories)
     ? data.categories
     : []
-  return new Map(
+  const map = new Map(
     arr
       .filter((c) => c && c.category_id != null)
       .map((c) => [String(c.category_id), String(c.category_name || "").trim()])
   )
+  flaggedGroups.set(map, new Set(arr.filter(row => row && markedAdult(row)).map(row => String(row.category_id))))
+  return map
 }
 
 export function mapXtreamLiveRows(rawRows, categoryMap) {
@@ -35,6 +49,7 @@ export function mapXtreamLiveRows(rawRows, categoryMap) {
         }
       }
       return {
+        ...markers(ch, categoryMap),
         id: Number(ch.stream_id),
         name,
         category,
@@ -75,6 +90,7 @@ export function mapXtreamVodRows(rawRows, categoryMap) {
         logo: logo || null,
         year,
         rating: rating ? String(rating) : "",
+        ...markers(m, categoryMap),
         duration: duration ? String(duration) : "",
         category,
         plot: "",
@@ -85,7 +101,7 @@ export function mapXtreamVodRows(rawRows, categoryMap) {
     })
     .filter((m) => m.id && m.name)
     .sort((a, b) =>
-      a.name.localeCompare(b.name, "en", { sensitivity: "base" })
+      order.compare(a.name, b.name)
     )
 }
 
@@ -130,6 +146,7 @@ export function mapXtreamSeriesRows(rawRows, categoryMap) {
         year: year || "",
         rating: rating ? String(rating) : "",
         category,
+        ...markers(s, categoryMap),
         plot: s.plot || "",
         added,
         norm: normalize(`${name} ${category} ${year}`),
@@ -139,7 +156,7 @@ export function mapXtreamSeriesRows(rawRows, categoryMap) {
     })
     .filter((s) => s.id && s.name)
     .sort((a, b) =>
-      a.name.localeCompare(b.name, "en", { sensitivity: "base" })
+      order.compare(a.name, b.name)
     )
 }
 

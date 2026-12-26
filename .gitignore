@@ -62,6 +62,9 @@ tests/visual/**/*-darwin.png
 # snap packaging: CI drops the release .deb here before building
 packaging/snap/local/
 
+# Keep locally downloaded SkipDB data outside releases
+skipdb-dump.json
+
 # Ignore private files left by earlier installations
 pairing-service/
 proxy/.dev.vars

@@ -101,12 +101,18 @@
 
   function buildEntries(playlistId) {
     const vodList = getCached(playlistId, "vod")?.data || []
-    const vodById = new Map(vodList.map((movie) => [Number(movie.id), movie]))
+    const watching = getContinueWatching(playlistId, STRIP_LIMIT)
+    const wanted = new Set(watching.map(row => Number(row.id)))
+    const vodById = new Map()
+    for (const movie of vodList) {
+      if (!wanted.size) break
+      if (wanted.delete(Number(movie.id))) vodById.set(Number(movie.id),movie)
+    }
     const liveList = readCachedLiveChannels(playlistId)
     const liveById = new Map(liveList.map((channel) => [Number(channel.id), channel]))
     const liveCacheAvailable = hasCachedLiveChannels(playlistId)
 
-    const progress = getContinueWatching(playlistId, STRIP_LIMIT).map((row) => ({
+    const progress = watching.map((row) => ({
       ts: row.updatedAt || 0,
       built: buildProgressEntry(row, vodById),
     }))
@@ -135,6 +141,7 @@
     // Paint from what's cached in memory first, upgrade after hydration.
     entries = buildEntries(active._id)
     void Promise.allSettled([
+      hydrateCache(active._id, "series"),
       hydrateCache(active._id, "vod"),
       hydrateCache(active._id, "live"),
       hydrateCache(active._id, "m3u"),

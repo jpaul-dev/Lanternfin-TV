@@ -260,6 +260,22 @@ import {
           </aside>
         </div>
 
+        <details id="series-intros" hidden class="text-sm">
+          <summary class="cursor-pointer py-3 text-fg-2">Skip intro <span data-intro-state class="text-accent ml-2"></span></summary>
+          <div class="grid gap-3 max-w-xl pb-4">
+            <label class="flex items-center gap-2"><input type="checkbox" name="enabled" class="size-5">Show Skip intro for matching episodes</label>
+            <p role="status" class="text-fg-2"></p>
+            <form class="flex gap-2 items-end flex-wrap">
+              <label class="grid gap-1">Series IMDb ID
+                <input name="imdb" class="rounded-lg border border-line bg-surface px-3 py-2 min-w-0 w-full" maxlength="80" spellcheck="false" autocomplete="off" />
+              </label>
+              <button type="submit" class="btn-secondary">Save</button>
+            </form>
+            <p class="text-fg-3">Leave blank to use your provider’s ID. Changes stay on this browser.</p>
+            <p class="text-fg-2">Timing data from <a class="underline" href="https://skipdb.tv/data" target="_blank" rel="noreferrer">SkipDB</a> under <a class="underline" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">ODbL 1.0</a> and <a class="underline" href="https://skipdb.tv/license" target="_blank" rel="noreferrer">Service Provider Reciprocity</a>.</p>
+          </div>
+        </details>
+
         <!-- Season tabs -->
         <div
           id="series-season-tabs"

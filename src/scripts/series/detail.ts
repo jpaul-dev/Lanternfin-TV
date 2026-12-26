@@ -12,7 +12,9 @@ import {
 import { xtreamApiFetch, resolveStreamUrl } from "@/scripts/lib/xtream-api.js"
 import { isCastRoutingActive, routePlayToCast, castXtreamEpisodeToTv } from "@/scripts/lib/tv-cast.js"
 import { isCastableSrc, buildVodCastDescriptor } from "@/scripts/lib/tv-cast-descriptor.js"
-import { getCached, setCached } from "@/scripts/lib/cache.js"
+import { seriesIntros } from "@/scripts/lib/home-intro"
+import { hostedLibrary } from "@/scripts/lib/library-visibility.js"
+import { hydrate as hydrateCatalog, visibleTitle, getCached, setCached } from "@/scripts/lib/cache.js"
 import { ensureSeries } from "@/scripts/lib/catalog.js"
 import {
   ensureLoaded as ensurePrefsLoaded,
@@ -102,6 +104,7 @@ import { fmtImdbRating, parseHmsToSeconds } from "@/scripts/lib/format.js"
 import { setRichPresence, clearRichPresence } from "@/scripts/lib/discord-rpc.js"
 import { t, initI18n, getActiveLocale } from "@/scripts/lib/i18n.js"
 import {
+  type VjsLikeHandle,
   mountPlayer,
   getExternalLauncher,
   subscribeExternalPlayerExit,
@@ -161,7 +164,19 @@ const autoplayEpisodeId = urlParams.get("autoplay") === "1"
 let autoplayPending = !!autoplayEpisodeId
 let activePlaylistId = ""
 let creds = { host: "", port: "", user: "", pass: "" }
-let series = null
+type CatalogSeries = {
+  id: number
+  name: string
+  logo: string | null
+  title?: string
+  imdb?: string
+  cover?: string
+  category?: string | null
+  year?: string
+  rating?: string
+  plot?: string
+}
+let series: CatalogSeries | null = null
 let seriesInfoRaw = null
 interface SeriesEpisode {
   id: string | number
@@ -823,6 +838,7 @@ function renderDownloadedEpisodes(downloads) {
   renderEpisodes()
 }
 
+const intros = seriesIntros()
 function applySeriesInfo(data) {
   seriesInfoRaw = data
   const info = data?.info || {}
@@ -867,6 +883,7 @@ function applySeriesInfo(data) {
   const plot = info.plot || info.description || series?.plot || ""
 
   metaYearText = year ? extractDisplayYear(year) : ""
+  intros?.configure(activePlaylistId,seriesId,info,series?.imdb,apiName || series?.name || "",metaYearText)
   metaGenreText = genre || ""
   metaRatingText = fmtImdbRating(rating)
   metaSeasonsText = seasons.length ? `${seasons.length} season${seasons.length > 1 ? "s" : ""}` : ""
@@ -1282,7 +1299,7 @@ async function populateSimilarRail(requestId) {
 // ----------------------------
 // Playback
 // ----------------------------
-let vjs = null
+let vjs: VjsLikeHandle | null = null
 let focusKeeperCleanup: (() => void) | null = null
 let seriesInsights = null
 
@@ -1382,7 +1399,7 @@ function setupPipButton(player) {
 
 // One display-mode override per series (not per episode) - same mounted
 // player and container across episode changes.
-const videoScaleController = createVideoScaleController(() => (vjs ? vjs.el() : null))
+const videoScaleController = createVideoScaleController(() => vjs?.el?.() ?? null)
 
 function resolveVideoScaleMode() {
   if (activePlaylistId && series) {
@@ -1614,6 +1631,7 @@ async function playEpisode(episode, options = {}) {
   if (requestId !== playRequestId) return
   // Ahead of every await that can register a proxy/remux session for this run.
   retirePreviousPlayback()
+  intros?.stop()
   dismissUpNext()
 
   if (activePlaylistId) {
@@ -1771,6 +1789,7 @@ async function playEpisode(episode, options = {}) {
       if (nextEp) showUpNextOverlay(nextEp)
     },
     onMounted: () => {
+      if (vjs && requestId === playRequestId) intros?.play(vjs,episode.season ?? seasonContaining(episode) ?? currentSeason,episode.episode_num)
       pushEpisodePresence(episode)
       externalPresenceActive = false
     },
@@ -2072,9 +2091,9 @@ function showUpNextOverlay(next) {
   if (host === playerWrap) host.classList.add("relative")
   upNextFocus = document.activeElement
   host.appendChild(upNextEl)
-  const controls = Array.from(host.querySelectorAll(".shaka-bottom-controls, .lf-transport, .art-bottom > .art-progress, .art-controls, .vjs-control-bar"))
+  const controls = Array.from(host.querySelectorAll<HTMLElement>(".shaka-bottom-controls, .lf-transport, .art-bottom > .art-progress, .art-controls, .vjs-control-bar"))
   function placeCard() {
-    if (!upNextEl) return
+    if (!host || !upNextEl) return
     const bottom = host.getBoundingClientRect().bottom
     const inset = Math.max(12,...controls.filter(el=>el.offsetHeight>0).map(el=>bottom-el.getBoundingClientRect().top+12))
     const compact = host.clientHeight < upNextEl.scrollHeight + inset + 52
@@ -2220,6 +2239,7 @@ async function boot() {
     return
   }
 
+  intros?.stop()
   // A playlist switch re-boots: dispose any player from the previous playlist
   // and clear episode/season/up-next state so nothing leaks across.
   playRequestId++
@@ -2275,8 +2295,20 @@ async function boot() {
   await ensurePrefsLoaded()
   creds = await loadCreds()
 
+  // A saved detail URL must pass the same visibility check as the grid,
+  // even before a cold catalog finishes loading.
+  if (hostedLibrary()) {
+    await hydrateCatalog(active._id, "series")
+    if (!getCached(active._id, "series")) {
+      try { await ensureSeries(creds, active._id) } catch { /* No verified catalog. */ }
+    }
+    if (!visibleTitle(active._id, "series", seriesId)) {
+      location.replace("/series")
+      return
+    }
+  }
   const list = getCached(active._id, "series")
-  const catalogSeries = list?.data?.find((entry) => Number(entry.id) === seriesId) || null
+  const catalogSeries: CatalogSeries | null = list?.data?.find((entry: CatalogSeries) => Number(entry.id) === seriesId) || null
 
   const seriesDownloads = listDownloads().filter(
     (d) =>

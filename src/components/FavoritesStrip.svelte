@@ -12,7 +12,7 @@
     getFavoriteMeta,
     setFavoriteMeta,
   } from "@/scripts/lib/preferences.js"
-  import { getCached, hydrate as hydrateCache } from "@/scripts/lib/cache.js"
+  import { visibleTitle, getCached, titleIndex, hydrate as hydrateCache } from "@/scripts/lib/cache.js"
   import { readCachedLiveChannels, hasCachedLiveChannels } from "@/scripts/lib/live-catalog.ts"
   import { kindLabel, isKindFallbackName, KIND_ICON_SVG } from "@/scripts/lib/kinds.js"
   import { cachedImg } from "@/scripts/lib/img-cache.ts"
@@ -41,7 +41,7 @@
 
   function buildEntry(playlistId, { kind, id }, lookups) {
     const meta = getFavoriteMeta(playlistId, kind, id)
-    const item = lookups[kind]?.get(Number(id))
+    const item = lookups[kind]?.get(String(id))
     // Hidden-channel favorites and unresolved custom-playlist channels both
     // miss the live lookup once the catalog is cached - can't tune either.
     const unavailable = kind === "live" && !item && !!lookups.liveCacheAvailable
@@ -76,18 +76,9 @@
 
   function buildLookupsFromCache(playlistId) {
     return {
-      live: new Map(
-        readCachedLiveChannels(playlistId).map((channel) => [Number(channel.id), channel])
-      ),
-      vod: new Map(
-        (getCached(playlistId, "vod")?.data || []).map((movie) => [Number(movie.id), movie])
-      ),
-      series: new Map(
-        (getCached(playlistId, "series")?.data || []).map((series) => [
-          Number(series.id),
-          series,
-        ])
-      ),
+      live: titleIndex(readCachedLiveChannels(playlistId)),
+      vod: titleIndex(getCached(playlistId,"vod")?.data),
+      series: titleIndex(getCached(playlistId,"series")?.data),
       liveCacheAvailable: hasCachedLiveChannels(playlistId),
     }
   }
@@ -95,7 +86,7 @@
   function buildEntries(playlistId) {
     const raw = getGlobalFavorites(playlistId)
     const filtered = filterKind === "all" ? raw : raw.filter((row) => row.kind === filterKind)
-    return filtered.map((entry) => buildEntry(playlistId, entry, lookups || {})).slice(0, 12)
+    return filtered.filter(row => visibleTitle(playlistId, row.kind, row.id)).slice(0, 12).map(entry => buildEntry(playlistId, entry, lookups || {}))
   }
 
   let reloadGeneration = 0

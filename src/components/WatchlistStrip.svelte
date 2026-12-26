@@ -12,7 +12,7 @@
     getWatchlist,
     setWatchlistMeta,
   } from "@/scripts/lib/preferences.js"
-  import { getCached, hydrate as hydrateCache } from "@/scripts/lib/cache.js"
+  import { visibleTitle, getCached, titleIndex, hydrate as hydrateCache } from "@/scripts/lib/cache.js"
   import { kindLabel, isKindFallbackName, KIND_ICON_SVG } from "@/scripts/lib/kinds.js"
   import { cachedImg } from "@/scripts/lib/img-cache.ts"
 
@@ -39,7 +39,7 @@
   let lookupsForPlaylistId = ""
 
   function buildEntry(playlistId, kind, id, meta, lookups) {
-    const item = lookups[kind]?.get(Number(id))
+    const item = lookups[kind]?.get(String(id))
     const isStoredNameFallback = !!meta?.name && isKindFallbackName(kind, id, meta.name)
     const effectiveStoredName = isStoredNameFallback ? "" : meta?.name
     const name = effectiveStoredName || item?.name || `${kindLabel(kind)} ${id}`
@@ -64,15 +64,8 @@
 
   function buildLookupsFromCache(playlistId) {
     return {
-      vod: new Map(
-        (getCached(playlistId, "vod")?.data || []).map((movie) => [Number(movie.id), movie])
-      ),
-      series: new Map(
-        (getCached(playlistId, "series")?.data || []).map((series) => [
-          Number(series.id),
-          series,
-        ])
-      ),
+      vod: titleIndex(getCached(playlistId,"vod")?.data),
+      series: titleIndex(getCached(playlistId,"series")?.data),
     }
   }
 
@@ -95,6 +88,7 @@
     }
     merged.sort((left, right) => right.ts - left.ts)
     return merged
+      .filter(row => visibleTitle(playlistId, row.kind, row.id))
       .slice(0, 12)
       .map((row) =>
         buildEntry(playlistId, row.kind, row.id, row.meta, lookups || {})

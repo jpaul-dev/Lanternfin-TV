@@ -23,8 +23,9 @@ export class ViewerAccess {
     return row
   }
   list(device) {
-    return this.store.db.prepare('SELECT id,name,pin IS NOT NULL AS locked,owner=? AS owned FROM viewers ORDER BY rowid').all(device)
-      .map(({id,name,locked,owned}) => ({ id, name, locked:!!locked, owned:!!owned }))
+    return this.store.db.prepare('SELECT id,name,adult_access,pin IS NOT NULL AS locked,owner=? AS owned FROM viewers ORDER BY rowid').all(device)
+      .map(({id,name,locked,owned,adult_access}) => ({ id, name, locked:!!locked, owned:!!owned,
+        ...(locked && adult_access ? { canShowAdult:true } : {}) }))
   }
   issueAdminCode() {
     this.adminCode = randomBytes(16).toString('hex')
@@ -49,6 +50,19 @@ export class ViewerAccess {
   check(id, device, proof) {
     const row = this.row(id)
     if (row.pin && !matches(proof, this.proof(row, device))) fail('Enter the profile PIN to continue.', 423)
+  }
+  // A household member can create a PIN. Only a Home admin can grant
+  // access. Newly granted profiles still have filtering switched on.
+  policy(id) {
+    const row = this.row(id)
+    const canShowAdult = id !== 'household' && !!row.pin && !!row.adult_access
+    return { canShowAdult, hideAdult:!canShowAdult || row.adult_access !== 1 }
+  }
+  setFilter(id, device, proof, hide) {
+    this.check(id, device, proof)
+    if (typeof hide !== 'boolean' || !this.policy(id).canShowAdult) fail('Ask the Home admin to allow this PIN-protected profile.',403)
+    this.store.db.prepare('UPDATE viewers SET adult_access=? WHERE id=?').run(hide ? 2 : 1,id)
+    return this.policy(id)
   }
   async verify(row, pin) {
     const now = Date.now()
@@ -85,10 +99,18 @@ export class ViewerAccess {
     if (row.id === 'household' && data.newPin !== undefined) fail('Household is always open.')
     const pin = data.newPin === undefined ? row.pin : data.newPin === '' ? null : await hashPin(data.newPin)
     const name = this.store.viewerName(data.name, row.id)
+    let access = row.adult_access
+    if (data.canShowAdult !== undefined) {
+      if (!admin || typeof data.canShowAdult !== 'boolean') fail('Only the Home admin can grant adult access.',403)
+      if (data.canShowAdult && (!pin || row.id === 'household')) fail('Set a PIN before granting adult access.')
+      access = data.canShowAdult ? access || 2 : 0
+    }
+    if (!pin || row.id === 'household') access = 0
+    else if (access && pin !== row.pin) access = 2
     const owner = !admin && row.pin && !pin ? device : row.owner
     if (data.previousName !== row.name || !this.store.db.prepare(
-      'UPDATE viewers SET name=?,pin=?,owner=? WHERE id=? AND name=? COLLATE BINARY AND pin IS ?'
-    ).run(name,pin,owner,row.id,row.name,row.pin).changes) fail('Profile changed. Reopen it to edit the latest version.',409)
+      'UPDATE viewers SET name=?,pin=?,owner=?,adult_access=? WHERE id=? AND name=? COLLATE BINARY AND pin IS ? AND adult_access=?'
+    ).run(name,pin,owner,access,row.id,row.name,row.pin,row.adult_access).changes) fail('Profile changed. Reopen it to edit the latest version.',409)
     if (row.pin !== pin) this.attempts.delete(row.id)
     return { id:row.id, name }
   }

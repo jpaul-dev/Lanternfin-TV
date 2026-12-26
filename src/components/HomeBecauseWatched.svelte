@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { getActiveEntry } from '@/scripts/lib/creds.js'
   import { homeRequest, homeRows } from '@/scripts/lib/home-client'
+  import { visibleTitle, hydrate } from "@/scripts/lib/cache.js"
   import { sharedSource } from '@/scripts/lib/home-library'
   import { sourceKey } from '../../shared/home-protocol.mjs'
   import { ensureLoaded, getHiddenCategories } from '@/scripts/lib/preferences.js'
@@ -10,20 +11,36 @@
   let message = $state('')
   onMount(() => {
     let serial = 0, timer, lastSignature = '', loadingSignature = '', activeKey = '', live = true
+    // Let navigation and the primary shelves finish before ranking a
+    // potentially large catalog. Cancel pending work on rapid page changes.
+    let queued, leaving = false
+    function schedule(force = false) {
+      if (leaving || !live) return
+      clearTimeout(queued)
+      queued = setTimeout(() => void load(force),180)
+    }
     async function load(force = false) {
       const ticket = serial
       try {
         const active = await getActiveEntry()
-        if (ticket !== serial) return
+        if (!live || leaving || ticket !== serial) return
         const source = sharedSource(active)
         if (!source || source.type !== 'xtream') { row = null; message = ''; return }
         const key = sourceKey(source)
         if (key !== activeKey) { row = null; message = ''; activeKey = key }
         await ensureLoaded()
-        if (ticket !== serial) return
+        if (!live || leaving || ticket !== serial) return
         const hidden = { vod: [...getHiddenCategories(active._id,'vod')], series: [...getHiddenCategories(active._id,'series')] }
         const prefix = 'progress/' + key + '/'
-        const version = homeRows().reduce((max,r) => r.key.startsWith(prefix) || r.key === 'source/' + key ? Math.max(max,r.version || 0) : max,0)
+        const history = homeRows()
+        if (!history.some(r => r.key.startsWith(prefix) && r.value)) {
+          lastSignature = ''
+          loadingSignature = ''
+          row = null
+          message = 'Watch a movie or an episode in this profile to get suggestions.'
+          return
+        }
+        const version = history.reduce((max,r) => r.key.startsWith(prefix) || r.key === 'source/' + key ? Math.max(max,r.version || 0) : max,0)
         const signature = JSON.stringify([key,version,hidden])
         if ((!force && signature === lastSignature) || signature === loadingSignature) return
         loadingSignature = signature
@@ -31,6 +48,10 @@
         if (!live || ticket !== serial || loadingSignature !== signature) return
         loadingSignature = ''
         lastSignature = signature
+        await Promise.all([hydrate(active._id, "vod"), hydrate(active._id, "series")])
+        if (!live || ticket !== serial) return
+        if (result.seed && !visibleTitle(active._id,result.seedKind,result.seedId)) result.seed = null
+        result.items = result.items.filter(item => visibleTitle(active._id,item.kind,item.id))
         row = result
         message = result.items.length ? '' : result.refreshing ? 'Checking the catalog on your Home computer…'
           : result.failed && !result.indexed ? 'Home could not read this catalog.'
@@ -42,12 +63,22 @@
         if (live && ticket === serial) { loadingSignature = ''; lastSignature = ''; row = null; message = 'Suggestions are temporarily unavailable.' }
       }
     }
-    const change = () => { serial++; clearTimeout(timer); loadingSignature = ''; row = null; message = ''; lastSignature = ''; void load(true) }
-    const sync = () => { void load() }
+    const change = () => { serial++; clearTimeout(timer); loadingSignature = ''; row = null; message = ''; lastSignature = ''; schedule(true) }
+    const sync = () => schedule()
+    const suspend = () => { leaving = true; serial++; loadingSignature = ''; clearTimeout(timer); clearTimeout(queued) }
+    const resume = () => { if (leaving) { leaving = false; schedule(true) } }
+    window.addEventListener('pagehide',suspend)
+    window.addEventListener('pageshow',resume)
     const events = [['xt:active-changed',change],['xt:hidden-categories-changed',change],['lf:home-changed',sync]]
     for (const [event,fn] of events) document.addEventListener(event,fn)
-    void load()
-    return () => { live = false; serial++; clearTimeout(timer); for (const [event,fn] of events) document.removeEventListener(event,fn) }
+    schedule()
+    return () => {
+      live = false
+      suspend()
+      window.removeEventListener('pagehide',suspend)
+      window.removeEventListener('pageshow',resume)
+      for (const [event,fn] of events) document.removeEventListener(event,fn)
+    }
   })
 </script>
 

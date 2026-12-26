@@ -1528,6 +1528,46 @@ const navStructure: NavSection[] = [
       <h2 data-i18n="settings.group.library" class="settings-group__title">Library</h2>
       <div class="flex flex-col gap-4">
 
+        <div id="content-filter" hidden data-settings-item class="settings-surface px-5 py-5 sm:px-6">
+          <h3 class="text-base font-semibold">Parental controls</h3>
+          <label class="flex items-center gap-3 py-3 cursor-pointer">
+            <input type="checkbox" checked disabled id="hide-adult" class="size-5 accent-accent" />
+            Hide adult content
+          </label>
+          <p id="adult-status" role="status" class="text-sm text-fg-2"></p>
+          <a class="inline-block mt-3 text-accent" href="/viewers/">Manage profiles →</a>
+        </div>
+        <script>
+          import { homeHosted, homeRequest, homeReady } from "@/scripts/lib/home-client"
+          import { viewerPolicy } from "@/scripts/lib/library-visibility.js"
+          import { activeViewer } from "@/scripts/lib/home-viewer"
+          if (homeHosted()) {
+            const card = document.getElementById("content-filter")!
+            const field = document.querySelector<HTMLInputElement>("#hide-adult")!
+            const status = document.getElementById("adult-status")!
+            card.hidden = false
+            void homeReady().then(() => {
+              const policy = viewerPolicy()
+              field.checked = policy.hideAdult
+              field.disabled = !policy.canShowAdult
+              status.textContent = activeViewer === "household" ? "Household always hides marked adult titles and channels. Use a PIN-protected profile to change this." :
+                !policy.canShowAdult ? "Adult content is hidden. The Home admin can grant access under Manage profiles after you set a PIN." :
+                "Applies to this profile across Home browsers. Unmarked items may still appear."
+            })
+            field.onchange = async () => {
+              field.disabled = true
+              try {
+                await homeRequest("viewers/filter",{hideAdult:field.checked})
+                location.reload()
+              } catch {
+                field.checked = viewerPolicy().hideAdult
+                field.disabled = false
+                status.textContent = "Couldn’t save the filter. Sign in to this profile and retry."
+              }
+            }
+          }
+        </script>
+
         <!-- Hidden categories editor -->
         <details id="card-categories" data-settings-item class="settings-surface icon-mark-host group scroll-mt-6 lg:scroll-mt-20">
           <summary class="settings-surface__header flex-wrap pb-5 sm:pb-6 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">

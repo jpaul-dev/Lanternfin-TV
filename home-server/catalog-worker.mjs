@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import { upstream } from './relay.mjs'
 import { parseM3U } from '../src/scripts/lib/m3u-parser.ts'
+import { markedAdult } from "../shared/content-rating.mjs"
 import { coverage, fields, createTerms, indexFeatures, descriptiveFields, markedYear, recommend, titleFromProvider, countWikidata } from './catalog-ranking.mjs'
 import { openWikidata, snapshotState, matcher, providerOnly } from './wikidata.mjs'
 
@@ -160,6 +161,7 @@ async function providerCatalog(source, signal) {
       for (const [kind,action] of [['vod','get_vod_streams'],['series','get_series']]) {
         const cats = await xtreamList(account,'get_'+kind+'_categories',['categories'],signal)
         const map = new Map(cats.filter(x=>x?.category_id != null).map(x=>[String(x.category_id),String(x.category_name || '').trim().slice(0,200)]))
+        map.adultIds = new Set(cats.filter(c => markedAdult(c)).map(c => String(c.category_id)))
         const rows = await xtreamList(account,action,['streams','movies','series','results'],signal)
         for (const row of rows) {
           const t = titleFromProvider(kind,row,map)
